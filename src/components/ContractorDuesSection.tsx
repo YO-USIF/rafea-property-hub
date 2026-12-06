@@ -26,7 +26,7 @@ export default function ContractorDuesSection({ rows, loading, error, onRefresh,
   };
   return <>
     <Card>
-      <CardHeader><CardTitle>كشف المستخلصات — المبلغ المدفوع والمستحق</CardTitle><CardDescription>المبلغ المستحق = مجموع المستخلصات. المبلغ المدفوع = التحويلات المعمّدة في جدولة الدفعات. حسب البيانات المتاحة لصلاحياتك، والربط بالاسم المطابق.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>كشف المستخلصات — المبلغ المدفوع والمستحق</CardTitle><CardDescription>المبلغ المستحق = مجموع المستخلصات. المبلغ المدفوع = المستخلصات بحالة «مدفوع» + التحويلات المعمّدة في جدولة الدفعات. حسب البيانات المتاحة لصلاحياتك، والربط بالاسم المطابق.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-2"><Input className="flex-1 min-w-56" aria-label="بحث كشف المستحقات" placeholder="بحث باسم المقاول أو المشروع" value={search} onChange={e => setSearch(e.target.value)} /><Button variant="outline" onClick={onRefresh} disabled={loading}>تحديث الكشف</Button><Button variant="outline" disabled={!ready || !visible.length} onClick={() => print(visible)}><Printer className="h-4 w-4 ml-2" />طباعة كشف المستحقات</Button></div>
         {loading ? <p>جارٍ تحميل كشف المستحقات…</p> : error ? <p role="alert" className="text-destructive">تعذر تحميل الكشف كاملاً؛ تحقق من صلاحيات المستخلصات وجدولة الدفعات ثم اضغط تحديث الكشف.</p> : <>

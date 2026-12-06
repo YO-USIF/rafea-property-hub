@@ -1,4 +1,5 @@
 # Weekly payment scheduling
+- [x] Remove preparer account line and proof-of-payment disclaimer; verified rendered print report and generated PDF with sample data.
 - [x] Persist weekly schedules with permission and ownership controls.
 - [x] Add manual contractor/supplier allocation and weekly summaries.
 - [x] Add portrait print / browser PDF report.

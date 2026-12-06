@@ -1,13 +1,11 @@
 import { escapeHtml } from '@/lib/utils';
 import { RIYAL, RIYAL_FONT_CSS } from '@/lib/riyal';
-import { resolvePreparerName } from '@/lib/preparerName';
 import { displayPaymentDate, weekEnd, money, paymentSummary, type ScheduledPayment } from './paymentSchedule';
 
 export async function printPaymentSchedule(schedule: { week_start: string; budget: number; payments: ScheduledPayment[]; notes: string; user_id: string }) {
   const w = window.open('', '_blank');
   if (!w) throw new Error('يرجى السماح بفتح نافذة الطباعة');
   w.document.write('<html lang="ar" dir="rtl"><body>جارٍ تجهيز تقرير الدفعات…</body></html>');
-  const preparer = await resolvePreparerName(schedule.user_id);
   if (w.closed) return;
   const summary = paymentSummary(schedule.payments, schedule.budget);
   const style = getComputedStyle(document.documentElement);
@@ -22,7 +20,7 @@ ${RIYAL_FONT_CSS}
 <div class="summary"><div>الميزانية المقترحة<b>${money(schedule.budget)} ${RIYAL}</b></div><div>إجمالي الدفعات المجدولة<b>${money(summary.total)} ${RIYAL}</b></div><div>${summary.remaining < 0 ? 'تجاوز المقترح' : 'المتبقي'}<b>${money(Math.abs(summary.remaining))} ${RIYAL}</b></div></div>
 <p>المقاولون: ${money(summary.contractors)} ${RIYAL} &nbsp; | &nbsp; الموردون: ${money(summary.suppliers)} ${RIYAL}</p>
 <table><colgroup><col style="width:7%"><col style="width:12%"><col style="width:28%"><col style="width:23%"><col style="width:30%"></colgroup><thead><tr><th>#</th><th>النوع</th><th>المستفيد</th><th>المبلغ المقترح</th><th>البيان / الملاحظات</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">الإجمالي</th><th class="amount">${money(summary.total)} ${RIYAL}</th><th>${schedule.payments.length} مستفيد</th></tr></tfoot></table>
-${schedule.notes ? `<h2>ملاحظات الأسبوع</h2><p class="notes">${escapeHtml(schedule.notes)}</p>` : ''}<footer>إعداد: ${escapeHtml(preparer)}<p>دفعات مقترحة — لا يُعد هذا الجدول إثباتاً للصرف.</p></footer></body></html>`;
+${schedule.notes ? `<h2>ملاحظات الأسبوع</h2><p class="notes">${escapeHtml(schedule.notes)}</p>` : ''}<footer><p>دفعات مقترحة</p></footer></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
   await w.document.fonts.ready;
   w.focus(); w.print();

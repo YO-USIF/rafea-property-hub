@@ -14,6 +14,7 @@ import ExtractsPage from '../components/ExtractsPage';
 import AssignmentOrdersPage from '../components/AssignmentOrdersPage';
 import AccountingPage from '../components/AccountingPage';
 import InvoicesPage from '../components/InvoicesPage';
+import PaymentSchedulesPage from '../components/PaymentSchedulesPage';
 import MaintenancePage from '../components/MaintenancePage';
 import TasksPage from '../components/TasksPage';
 import ReportsPage from '../components/ReportsPage';
@@ -103,6 +104,12 @@ const Index = () => {
         return (
           <ProtectedPage pageName="accounting">
             <AccountingPage />
+          </ProtectedPage>
+        );
+      case 'payment_schedules':
+        return (
+          <ProtectedPage pageName="payment_schedules">
+            <PaymentSchedulesPage />
           </ProtectedPage>
         );
       case 'invoices':

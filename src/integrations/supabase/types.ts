@@ -1844,6 +1844,40 @@ export type Database = {
           },
         ]
       }
+      weekly_payment_schedules: {
+        Row: {
+          budget: number
+          created_at: string
+          id: string
+          notes: string
+          payments: NonNullable<Json>
+          updated_at: string
+          user_id: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          budget?: number
+          created_at?: string
+          id?: string
+          notes?: string
+          payments?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+          week_start: string
+        }
+        Update: {
+          budget?: number
+          created_at?: string
+          id?: string
+          notes?: string
+          payments?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

@@ -9,6 +9,9 @@ export interface ScheduledPayment {
   name: string;
   amount: number;
   notes: string;
+  transferred?: boolean;
+  transferred_at?: string | null;
+  transferred_by?: string | null;
 }
 export function weekStart(date: string | Date): string {
   return format(startOfWeek(typeof date === 'string' ? new Date(`${date}T12:00:00`) : date, { weekStartsOn: 0 }), 'yyyy-MM-dd');
@@ -33,4 +36,18 @@ export function validatePayments(payments: ScheduledPayment[], budget: number): 
     seen.add(key);
   }
   return null;
+}
+
+export interface PartyBalance { kind: PaymentKind; name: string; due: number; transferred: number; remaining: number }
+/** Approved (transferred) scheduled payments are deducted from each party's dues; untransferred ones are not. */
+export function partyBalances(dues: { kind: PaymentKind; name: string; amount: number }[], payments: ScheduledPayment[]): PartyBalance[] {
+  const map = new Map<string, { kind: PaymentKind; name: string; due: number; paid: number }>();
+  const get = (kind: PaymentKind, name: string) => {
+    const key = `${kind}:${name.trim()}`;
+    if (!map.has(key)) map.set(key, { kind, name: name.trim(), due: 0, paid: 0 });
+    return map.get(key)!;
+  };
+  dues.forEach(d => { if (d.name?.trim()) get(d.kind, d.name).due += cents(Number(d.amount) || 0); });
+  payments.filter(p => p.transferred).forEach(p => { get(p.kind, p.name).paid += cents(p.amount); });
+  return [...map.values()].filter(b => b.paid > 0 || b.due > 0).map(b => ({ kind: b.kind, name: b.name, due: b.due / 100, transferred: b.paid / 100, remaining: (b.due - b.paid) / 100 }));
 }

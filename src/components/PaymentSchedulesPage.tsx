@@ -6,7 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useToast } from '@/hooks/use-toast';
 import { usePaymentSchedules, type PaymentSchedule } from '@/hooks/usePaymentSchedules';
-import { DEFAULT_WEEKLY_BUDGET, displayPaymentDate, money, paymentSummary, validatePayments, weekEnd, weekStart, type ScheduledPayment, type PaymentKind } from '@/lib/paymentSchedule';
+import { DEFAULT_WEEKLY_BUDGET, displayPaymentDate, money, paymentSummary, validatePayments, partyBalances, weekEnd, weekStart, type ScheduledPayment, type PaymentKind } from '@/lib/paymentSchedule';
 import { printPaymentSchedule } from '@/lib/paymentSchedulePrint';
 import { RIYAL } from '@/lib/riyal';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Plus, Printer, Pencil, Trash2, Eye, ChevronRight, ChevronLeft, CalendarDays, Loader2, Search, Save } from 'lucide-react';
+import { Plus, Printer, Pencil, Trash2, Eye, ChevronRight, ChevronLeft, CalendarDays, Loader2, Search, Save, CheckCircle2, Undo2 } from 'lucide-react';
 
 const PAGE = 'payment_schedules';
 export default function PaymentSchedulesPage() {
@@ -26,7 +26,7 @@ export default function PaymentSchedulesPage() {
   const { isAdmin, isManager } = useUserRole();
   const { toast } = useToast();
   const [week, setWeek] = useState(() => weekStart(new Date()));
-  const { schedules, isLoading, error, refetch, save, remove } = usePaymentSchedules(week);
+  const { schedules, isLoading, error, refetch, save, remove, setTransferred } = usePaymentSchedules(week);
   const [open, setOpen] = useState(false);
   const [editable, setEditable] = useState(false);
   const [existing, setExisting] = useState<PaymentSchedule | null>(null);
@@ -51,6 +51,37 @@ export default function PaymentSchedulesPage() {
       return { contractor: contractors.data || [], supplier: suppliers.data || [] };
     },
   });
+  const balances = useQuery({
+    queryKey: ['payment-party-balances', user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const [ex, ao, inv, sch] = await Promise.all([
+        supabase.from('extracts').select('contractor_name,amount'),
+        supabase.from('assignment_orders').select('contractor_name,amount'),
+        supabase.from('invoices').select('supplier_name,amount'),
+        supabase.from('weekly_payment_schedules').select('payments'),
+      ]);
+      const dues = [
+        ...(ex.data || []).map(r => ({ kind: 'contractor' as const, name: r.contractor_name, amount: Number(r.amount) })),
+        ...(ao.data || []).map(r => ({ kind: 'contractor' as const, name: r.contractor_name, amount: Number(r.amount) })),
+        ...(inv.data || []).map(r => ({ kind: 'supplier' as const, name: r.supplier_name, amount: Number(r.amount) })),
+      ];
+      const all = (sch.data || []).flatMap(r => r.payments as unknown as ScheduledPayment[]);
+      return partyBalances(dues, all);
+    },
+  });
+  const [balanceSearch, setBalanceSearch] = useState('');
+  const balanceOf = (p: ScheduledPayment) => balances.data?.find(b => b.kind === p.kind && b.name === p.name.trim());
+  const canApprove = isAdmin || isManager;
+  const toggleTransfer = async (p: ScheduledPayment) => {
+    if (!existing) return;
+    if (!window.confirm(p.transferred ? `إلغاء تعميد تحويل دفعة ${p.name}؟` : `تعميد تحويل ${money(p.amount)} ريال إلى ${p.name}؟ سيُخصم المبلغ من رصيده.`)) return;
+    try {
+      const updated = await setTransferred.mutateAsync({ schedule: existing, paymentId: p.id, value: !p.transferred });
+      setExisting(updated); setPayments(updated.payments.map(x => ({ ...x })));
+      toast({ title: p.transferred ? 'أُلغي تعميد التحويل' : 'تم تعميد التحويل وخصمه من الرصيد' });
+    } catch (e) { toast({ title: 'تعذر التعميد', description: e instanceof Error ? e.message : '', variant: 'destructive' }); }
+  };
   const summary = paymentSummary(payments, budget);
   const own = schedules.find(s => s.user_id === user?.id);
   const totals = paymentSummary(schedules.flatMap(s => s.payments), schedules.reduce((sum, s) => sum + s.budget, 0));
@@ -114,6 +145,15 @@ export default function PaymentSchedulesPage() {
       })}
     </TableBody></Table></div>}
 
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">أرصدة المقاولين والموردين بعد خصم الدفعات المعمّدة</h2><div className="relative w-full sm:w-64"><Search className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" /><Input aria-label="بحث الأرصدة" className="pr-9" placeholder="بحث بالاسم" value={balanceSearch} onChange={e => setBalanceSearch(e.target.value)} /></div></div>
+      <p className="text-sm text-muted-foreground">المستحق للمقاول = المستخلصات + أوامر التكليف، وللمورد = الفواتير. تُخصم فقط الدفعات التي تم تعميد تحويلها.</p>
+      {balances.isLoading ? <p className="text-muted-foreground">جارٍ حساب الأرصدة…</p> : <div className="overflow-x-auto border rounded-lg max-h-96"><Table className="min-w-[700px]"><TableHeader><TableRow>{['النوع', 'الاسم', 'المستحق', 'المحوَّل (معمّد)', 'المتبقي'].map(h => <TableHead key={h} className="text-right">{h}</TableHead>)}</TableRow></TableHeader><TableBody>
+        {(balances.data || []).filter(b => b.name.includes(balanceSearch)).sort((a, b) => b.transferred - a.transferred || b.remaining - a.remaining).map(b => <TableRow key={`${b.kind}:${b.name}`}><TableCell><Badge variant="outline">{b.kind === 'contractor' ? 'مقاول' : 'مورد'}</Badge></TableCell><TableCell className="font-medium">{b.name}</TableCell><TableCell>{money(b.due)} {RIYAL}</TableCell><TableCell className="text-green-700">{money(b.transferred)} {RIYAL}</TableCell><TableCell className={b.remaining < 0 ? 'text-destructive font-bold' : 'font-bold'}>{money(b.remaining)} {RIYAL}</TableCell></TableRow>)}
+        {!balances.data?.length && <TableRow><TableCell colSpan={5} className="text-center py-6 text-muted-foreground">لا توجد أرصدة</TableCell></TableRow>}
+      </TableBody></Table></div>}
+    </div>
+
     <Dialog open={open} onOpenChange={close}><DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto" dir="rtl"><DialogHeader><DialogTitle>{editable ? existing ? 'تعديل جدول الدفعات' : 'توزيع الدفعات الأسبوعية' : 'تفاصيل الدفعات الأسبوعية'}</DialogTitle><DialogDescription>{displayPaymentDate(week)} — {displayPaymentDate(weekEnd(week))}</DialogDescription></DialogHeader>
       <div className="grid sm:grid-cols-3 gap-4 border-y py-4">
         <div className="space-y-2"><Label htmlFor="weekly-budget">الميزانية المقترحة ({RIYAL})</Label><Input id="weekly-budget" type="number" min="0" step="0.01" value={Number.isNaN(budget) ? '' : budget} disabled={!editable || save.isPending} onChange={e => { setBudget(e.target.valueAsNumber); setDirty(true); }} /></div>
@@ -123,16 +163,19 @@ export default function PaymentSchedulesPage() {
       {parties.isLoading && editable && <p className="text-muted-foreground">جارٍ تحميل المقاولين والموردين…</p>}
       {parties.error && editable && <p className="text-destructive">{parties.error.message}</p>}
       <div className="flex flex-wrap justify-between gap-3"><div className="relative w-full sm:w-64"><Search className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" /><Input aria-label="بحث المستفيدين" className="pr-9" placeholder="بحث باسم المستفيد" value={search} onChange={e => setSearch(e.target.value)} /></div>{editable && <PermissionButton pageName={PAGE} requirePermission={existing ? 'edit' : 'create'} variant="outline" onClick={add} disabled={save.isPending}><Plus className="h-4 w-4 ml-2" />إضافة مستفيد</PermissionButton>}</div>
-      <div className="overflow-x-auto"><Table className="min-w-[820px]"><TableHeader><TableRow>{['النوع', 'المقاول / المورد', `المبلغ (${RIYAL})`, 'البيان / الملاحظات', ''].map((h, i) => <TableHead key={i} className="text-right">{h}</TableHead>)}</TableRow></TableHeader><TableBody>
+      <div className="overflow-x-auto"><Table className="min-w-[820px]"><TableHeader><TableRow>{['النوع', 'المقاول / المورد', `المبلغ (${RIYAL})`, 'البيان / الملاحظات', 'التحويل', 'الرصيد المتبقي', ''].map((h, i) => <TableHead key={i} className="text-right">{h}</TableHead>)}</TableRow></TableHeader><TableBody>
         {payments.filter(p => !p.name || p.name.includes(search)).map(p => {
           const options = parties.data?.[p.kind] || [];
           const list = p.party_id && !options.some(x => x.id === p.party_id) ? [{ id: p.party_id, name: p.name }, ...options] : options;
           return <TableRow key={p.id}><TableCell className="w-32">{editable ? <Select value={p.kind} disabled={save.isPending} onValueChange={kind => update(p.id, { kind: kind as PaymentKind, party_id: '', name: '' })}><SelectTrigger aria-label="نوع المستفيد"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="contractor">مقاول</SelectItem><SelectItem value="supplier">مورد</SelectItem></SelectContent></Select> : <Badge variant="outline">{p.kind === 'contractor' ? 'مقاول' : 'مورد'}</Badge>}</TableCell>
           <TableCell className="min-w-56">{editable ? <Select value={p.party_id} disabled={save.isPending} onValueChange={id => { const selected = list.find(x => x.id === id); if (selected) update(p.id, { party_id: id, name: selected.name }); }}><SelectTrigger aria-label="المقاول أو المورد"><SelectValue placeholder="اختر المستفيد" /></SelectTrigger><SelectContent>{list.filter(x => x.id === p.party_id || !payments.some(other => other.id !== p.id && other.kind === p.kind && other.party_id === x.id)).map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select> : p.name}</TableCell>
-          <TableCell className="w-40">{editable ? <Input aria-label="مبلغ الدفعة" type="number" min="0.01" step="0.01" value={Number.isNaN(p.amount) ? '' : p.amount || ''} disabled={save.isPending} onChange={e => update(p.id, { amount: e.target.valueAsNumber })} /> : `${money(p.amount)} ${RIYAL}`}</TableCell>
-          <TableCell>{editable ? <Input aria-label="بيان الدفعة" value={p.notes} disabled={save.isPending} onChange={e => update(p.id, { notes: e.target.value })} /> : p.notes || '—'}</TableCell><TableCell>{editable && <PermissionButton pageName={PAGE} requirePermission={existing ? 'edit' : 'create'} variant="ghost" size="icon" title="إزالة المستفيد من التوزيع" aria-label="إزالة المستفيد من التوزيع" disabled={save.isPending} onClick={() => { setPayments(rows => rows.filter(x => x.id !== p.id)); setDirty(true); }}><Trash2 className="h-4 w-4 text-destructive" /></PermissionButton>}</TableCell></TableRow>;
+          <TableCell className="w-40">{editable ? <Input aria-label="مبلغ الدفعة" type="number" readOnly={!!p.transferred && !canApprove} min="0.01" step="0.01" value={Number.isNaN(p.amount) ? '' : p.amount || ''} disabled={save.isPending} onChange={e => update(p.id, { amount: e.target.valueAsNumber })} /> : `${money(p.amount)} ${RIYAL}`}</TableCell>
+          <TableCell>{editable ? <Input aria-label="بيان الدفعة" value={p.notes} disabled={save.isPending} onChange={e => update(p.id, { notes: e.target.value })} /> : p.notes || '—'}</TableCell>
+          <TableCell className="whitespace-nowrap">{p.transferred ? <div className="space-y-1"><Badge className="bg-green-600 hover:bg-green-600"><CheckCircle2 className="h-3 w-3 ml-1" />معمّد ومحوّل</Badge>{p.transferred_at && <p className="text-xs text-muted-foreground" dir="ltr">{displayPaymentDate(p.transferred_at.slice(0, 10))}</p>}</div> : <Badge variant="outline">لم يُحوَّل</Badge>}
+            {!editable && canApprove && existing && <Button size="sm" variant={p.transferred ? 'ghost' : 'default'} className="mr-2" disabled={setTransferred.isPending} onClick={() => toggleTransfer(p)}>{p.transferred ? <><Undo2 className="h-3 w-3 ml-1" />إلغاء</> : <><CheckCircle2 className="h-3 w-3 ml-1" />تعميد التحويل</>}</Button>}</TableCell>
+          <TableCell className="whitespace-nowrap">{(() => { const b = balanceOf(p); return b ? <span className={b.remaining < 0 ? 'text-destructive' : ''}>{money(b.remaining)} {RIYAL}</span> : '—'; })()}</TableCell><TableCell>{editable && !(p.transferred && !canApprove) && <PermissionButton pageName={PAGE} requirePermission={existing ? 'edit' : 'create'} variant="ghost" size="icon" title="إزالة المستفيد من التوزيع" aria-label="إزالة المستفيد من التوزيع" disabled={save.isPending} onClick={() => { setPayments(rows => rows.filter(x => x.id !== p.id)); setDirty(true); }}><Trash2 className="h-4 w-4 text-destructive" /></PermissionButton>}</TableCell></TableRow>;
         })}
-        {!payments.length && <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">لم تُضف دفعات بعد</TableCell></TableRow>}
+        {!payments.length && <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">لم تُضف دفعات بعد</TableCell></TableRow>}
       </TableBody></Table></div>
       <div className="text-sm flex flex-wrap gap-5 border-t pt-3"><span>المقاولون: {money(summary.contractors)} {RIYAL}</span><span>الموردون: {money(summary.suppliers)} {RIYAL}</span><span>{payments.length} مستفيد</span></div>
       <div className="space-y-2"><Label htmlFor="week-notes">ملاحظات الأسبوع</Label><Textarea id="week-notes" value={notes} disabled={!editable || save.isPending} onChange={e => { setNotes(e.target.value); setDirty(true); }} /></div>

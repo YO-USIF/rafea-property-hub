@@ -47,5 +47,16 @@ export function usePaymentSchedules(week: string) {
     },
     onSuccess: invalidate,
   });
-  return { ...query, schedules: query.data || [], save, remove };
+  const setTransferred = useMutation({
+    mutationFn: async ({ schedule, paymentId, value }: { schedule: PaymentSchedule; paymentId: string; value: boolean }) => {
+      if (!user) throw new Error('يرجى تسجيل الدخول');
+      const payments = schedule.payments.map(p => p.id === paymentId ? { ...p, transferred: value, transferred_at: value ? new Date().toISOString() : null, transferred_by: value ? user.id : null } : p);
+      const { data, error } = await supabase.from('weekly_payment_schedules').update({ payments: payments as unknown as Json }).eq('id', schedule.id).eq('updated_at', schedule.updated_at).select().maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('تغيّر الجدول؛ حدّث الصفحة وحاول مجدداً');
+      return { ...data, payments: data.payments as unknown as ScheduledPayment[] } as PaymentSchedule;
+    },
+    onSuccess: () => { invalidate(); qc.invalidateQueries({ queryKey: ['payment-party-balances'] }); },
+  });
+  return { ...query, schedules: query.data || [], save, remove, setTransferred };
 }

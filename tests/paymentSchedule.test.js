@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { DEFAULT_WEEKLY_BUDGET, paymentSummary, validatePayments, weekStart, weekEnd } from '../src/lib/paymentSchedule.ts';
+import { DEFAULT_WEEKLY_BUDGET, paymentSummary, validatePayments, weekStart, weekEnd, partyBalances as pb } from '../src/lib/paymentSchedule.ts';
 const payment = (kind, amount, id = kind) => ({ id, kind, party_id: id, name: id, amount, notes: '' });
 describe('weekly manual payments', () => {
   it('starts with the requested SAR 200,000 proposed budget', () => expect(DEFAULT_WEEKLY_BUDGET).toBe(200000));
@@ -21,4 +21,15 @@ describe('weekly manual payments', () => {
     expect(validatePayments([payment('supplier', -1)], 200000)).not.toBeNull();
   });
   it('calculates decimal allocations without floating-point drift', () => expect(paymentSummary([payment('contractor', 0.1), payment('supplier', 0.2)], 1).remaining).toBe(0.7));
+});
+
+it('transferred payments are deducted from party dues, untransferred are not', () => {
+  const base = { notes: '', party_id: 'x' };
+  const r = pb([{ kind: 'contractor', name: 'أحمد', amount: 100000 }, { kind: 'supplier', name: 'مورد', amount: 5000 }], [
+    { ...base, id: '1', kind: 'contractor', name: 'أحمد', amount: 30000, transferred: true },
+    { ...base, id: '2', kind: 'contractor', name: 'أحمد', amount: 20000 },
+    { ...base, id: '3', kind: 'supplier', name: 'مورد', amount: 5000, transferred: true },
+  ]);
+  expect(r.find(b => b.name === 'أحمد')).toMatchObject({ due: 100000, transferred: 30000, remaining: 70000 });
+  expect(r.find(b => b.name === 'مورد').remaining).toBe(0);
 });

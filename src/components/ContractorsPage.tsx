@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { escapeHtml } from '@/lib/utils';
+import React, { useState } from 'react';
+import ContractorDuesSection from './ContractorDuesSection';
+import { useContractorDues } from '@/hooks/useContractorDues';
+import { contractorDues } from '@/lib/contractorDues';
 import ContractorForm from '@/components/forms/ContractorForm';
 import ExtractForm from '@/components/forms/ExtractForm';
 import ContractForm from '@/components/forms/ContractForm';
@@ -9,80 +11,26 @@ import { PermissionButton } from "@/components/PermissionButton";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Plus, Search, HardHat, FileText, DollarSign, Clock, Trash2, Edit, Printer, Receipt, FileSignature } from 'lucide-react';
 import { useContractors } from '@/hooks/useContractors';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/hooks/useAuth';
 
 const ContractorsPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingContractor, setEditingContractor] = useState<any>(null);
   const [showExtractForm, setShowExtractForm] = useState(false);
-  const [extracts, setExtracts] = useState<any[]>([]);
-  const [contractorStats, setContractorStats] = useState<any>({});
   const [showAccountStatement, setShowAccountStatement] = useState(false);
   const [showContractForm, setShowContractForm] = useState(false);
   const [selectedContractor, setSelectedContractor] = useState<any>(null);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
   const { contractors, isLoading, deleteContractor } = useContractors();
-  const { user } = useAuth();
-
-  useEffect(() => {
-    if (user) {
-      fetchExtractsData();
-    }
-  }, [user, contractors]);
-
-  const fetchExtractsData = async () => {
-    try {
-      // جلب بيانات المستخلصات
-      const { data: extractsData, error: extractsError } = await supabase
-        .from('extracts')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (extractsError) throw extractsError;
-      setExtracts(extractsData || []);
-
-      // حساب إحصائيات كل مقاول
-      const stats: any = {};
-      
-      for (const contractor of contractors) {
-        // تحسين مطابقة الأسماء - إزالة المسافات الزائدة وتوحيد الحالة
-        const contractorNameNormalized = contractor.name?.trim().toLowerCase().replace(/\s+/g, ' ') || '';
-        
-        const contractorExtracts = extractsData?.filter(extract => {
-          const extractNameNormalized = extract.contractor_name?.trim().toLowerCase().replace(/\s+/g, ' ') || '';
-          return extractNameNormalized === contractorNameNormalized ||
-                 extract.contractor_name?.includes(contractor.name) ||
-                 contractor.name?.includes(extract.contractor_name);
-        }) || [];
-
-        const totalContracts = contractorExtracts.reduce((sum, extract) => sum + (Number(extract.amount) || 0), 0);
-        const pendingPayments = contractorExtracts
-          .filter(extract => extract.status !== 'مدفوع' && extract.status !== 'مكتمل')
-          .reduce((sum, extract) => sum + (Number(extract.amount) || 0), 0);
-        
-        const projects = [...new Set(contractorExtracts.map(extract => extract.project_name).filter(Boolean))];
-
-        stats[contractor.id] = {
-          projects: projects.length,
-          totalContracts,
-          pendingPayments,
-          projectNames: projects,
-          extractsCount: contractorExtracts.length
-        };
-      }
-
-      setContractorStats(stats);
-    } catch (error) {
-      console.error('Error fetching extracts data:', error);
-    }
-  };
+  const duesQuery = useContractorDues();
+  const dues = contractorDues(contractors.map(c => c.name), duesQuery.data?.works || [], duesQuery.data?.payments || []);
+  const balanceReady = !duesQuery.isLoading && !duesQuery.error;
+  const extracts = (duesQuery.data?.works || []).filter(w => w.kind === 'extract').sort((a, b) => b.date.localeCompare(a.date)).map(w => ({ ...w, extract_number: w.number, extract_date: w.date, status: (w as any).status || '—' }));
+  const contractorStats = Object.fromEntries(contractors.map(c => {
+    const due = dues.find(r => r.name === c.name.trim());
+    return [c.id, { projects: due?.projects.length || 0, totalContracts: due?.due || 0, pendingPayments: due?.remaining || 0 }];
+  }));
 
   if (isLoading) {
     return (
@@ -112,354 +60,6 @@ const ContractorsPage = () => {
       return <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">معتمد</Badge>;
     } else {
       return <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">قيد المراجعة</Badge>;
-    }
-  };
-
-  const generateAccountStatement = async (contractor: any) => {
-    try {
-      // جلب المستخلصات للمقاول في الفترة المحددة
-      let query = supabase
-        .from('extracts')
-        .select('*')
-        .eq('contractor_name', contractor.name)
-        .order('extract_date', { ascending: true });
-
-      if (startDate) {
-        query = query.gte('extract_date', startDate);
-      }
-      if (endDate) {
-        query = query.lte('extract_date', endDate);
-      }
-
-      const { data: contractorExtracts, error } = await query;
-      
-      if (error) throw error;
-
-      return contractorExtracts || [];
-    } catch (error) {
-      console.error('Error generating account statement:', error);
-      return [];
-    }
-  };
-
-  const printAccountStatement = async (contractor: any) => {
-    const contractorExtracts = await generateAccountStatement(contractor);
-    
-    const printWindow = window.open('', '_blank');
-    const totalAmount = contractorExtracts.reduce((sum, extract) => sum + (Number(extract.amount) || 0), 0);
-    const paidAmount = contractorExtracts.filter(ext => ext.status === 'مدفوع' || ext.status === 'مكتمل').reduce((sum, extract) => sum + (Number(extract.amount) || 0), 0);
-    const remainingAmount = totalAmount - paidAmount;
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html dir="rtl" lang="ar">
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>كشف حساب المقاول - ${escapeHtml(contractor.name)}</title>
-        <style>@font-face{font-family:'saudi_riyal';src:url('https://cdn.jsdelivr.net/npm/@emran-alhaddad/saudi-riyal-font/fonts/regular/saudi_riyal.woff2') format('woff2');}
-          @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700&display=swap');
-          
-          * { margin: 0; padding: 0; box-sizing: border-box; }
-          
-          body { 
-            font-family: 'Tajawal', Arial, sans-serif, 'saudi_riyal'; 
-            line-height: 1.6; 
-            color: #2c3e50; 
-            direction: rtl;
-            background: #f8f9fa;
-            padding: 20px;
-          }
-          
-          .container {
-            max-width: 900px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
-            overflow: hidden;
-          }
-          
-          .header { 
-            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-            color: white;
-            padding: 30px;
-            text-align: center;
-          }
-          
-          .header h1 { 
-            font-size: 2.2em; 
-            font-weight: 700; 
-            margin-bottom: 10px;
-          }
-          
-          .header .subtitle {
-            font-size: 1.1em;
-            opacity: 0.9;
-            font-weight: 300;
-          }
-          
-          .print-date {
-            position: absolute;
-            top: 20px;
-            left: 30px;
-            font-size: 0.9em;
-            opacity: 0.8;
-          }
-          
-          .content {
-            padding: 30px;
-          }
-          
-          .contractor-info {
-            background: #f8f9fa;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 30px;
-            border-right: 4px solid #28a745;
-          }
-          
-          .info-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 10px;
-            padding: 8px 0;
-            border-bottom: 1px solid #e9ecef;
-          }
-          
-          .info-row:last-child {
-            border-bottom: none;
-          }
-          
-          .label {
-            font-weight: 600;
-            color: #495057;
-          }
-          
-          .value {
-            color: #212529;
-          }
-          
-          .summary-cards {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 20px;
-            margin-bottom: 30px;
-          }
-          
-          .summary-card {
-            background: #fff;
-            border: 2px solid #e9ecef;
-            border-radius: 8px;
-            padding: 20px;
-            text-align: center;
-          }
-          
-          .summary-card.total {
-            border-color: #007bff;
-          }
-          
-          .summary-card.paid {
-            border-color: #28a745;
-          }
-          
-          .summary-card.remaining {
-            border-color: #dc3545;
-          }
-          
-          .summary-card h3 {
-            font-size: 0.9em;
-            margin-bottom: 10px;
-            color: #6c757d;
-          }
-          
-          .summary-card .amount {
-            font-size: 1.5em;
-            font-weight: 700;
-          }
-          
-          .total .amount { color: #007bff; }
-          .paid .amount { color: #28a745; }
-          .remaining .amount { color: #dc3545; }
-          
-          .transactions-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 20px;
-            border: 1px solid #dee2e6;
-            border-radius: 8px;
-            overflow: hidden;
-          }
-          
-          .transactions-table th {
-            background: #f8f9fa;
-            padding: 15px 10px;
-            text-align: center;
-            font-weight: 600;
-            border-bottom: 2px solid #dee2e6;
-          }
-          
-          .transactions-table td {
-            padding: 12px 10px;
-            text-align: center;
-            border-bottom: 1px solid #dee2e6;
-          }
-          
-          .transactions-table tr:last-child td {
-            border-bottom: none;
-          }
-          
-          .transactions-table tr:nth-child(even) {
-            background: #f8f9fa;
-          }
-          
-          .status-badge {
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 0.8em;
-            font-weight: 500;
-          }
-          
-          .status-paid {
-            background: #d4edda;
-            color: #155724;
-          }
-          
-          .status-unpaid {
-            background: #f8d7da;
-            color: #721c24;
-          }
-          
-          .status-review {
-            background: #fff3cd;
-            color: #856404;
-          }
-          
-          .period-info {
-            background: #e8f5e8;
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 20px;
-            text-align: center;
-            font-weight: 500;
-            color: #155724;
-          }
-          
-          @media print {
-            body { background: white; padding: 0; }
-            .container { box-shadow: none; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
-              <img src="/lovable-uploads/c6fbcf40-7e64-42f0-b1da-d735b0b632c8.png" alt="شعار الشركة" style="height: 60px; object-fit: contain;" />
-              <div class="print-date">تاريخ الطباعة: ${new Date().toLocaleDateString('en-GB')}</div>
-            </div>
-            <h1>كشف حساب المقاول</h1>
-            <div class="subtitle">تقرير مفصل للمستخلصات والمدفوعات</div>
-          </div>
-          
-          <div class="content">
-            <div class="contractor-info">
-              <h2 style="margin-bottom: 20px; color: #2c3e50;">بيانات المقاول</h2>
-              <div class="info-row">
-                <span class="label">اسم المقاول:</span>
-                <span class="value">${escapeHtml(contractor.name) || 'غير محدد'}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">الشركة:</span>
-                <span class="value">${escapeHtml(contractor.company) || 'غير محدد'}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">التخصص:</span>
-                <span class="value">${escapeHtml(contractor.specialization) || 'غير محدد'}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">الهاتف:</span>
-                <span class="value">${escapeHtml(contractor.phone) || 'غير محدد'}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">البريد الإلكتروني:</span>
-                <span class="value">${escapeHtml(contractor.email) || 'غير محدد'}</span>
-              </div>
-            </div>
-
-            ${startDate || endDate ? `
-              <div class="period-info">
-                فترة الكشف: ${startDate ? `من ${startDate}` : 'من البداية'} ${endDate ? `إلى ${endDate}` : 'حتى اليوم'}
-              </div>
-            ` : ''}
-            
-            <div class="summary-cards">
-              <div class="summary-card total">
-                <h3>إجمالي المستخلصات</h3>
-                <div class="amount">${totalAmount.toLocaleString()} ⃁</div>
-              </div>
-              <div class="summary-card paid">
-                <h3>المبلغ المدفوع</h3>
-                <div class="amount">${paidAmount.toLocaleString()} ⃁</div>
-              </div>
-              <div class="summary-card remaining">
-                <h3>الرصيد المتبقي</h3>
-                <div class="amount">${remainingAmount.toLocaleString()} ⃁</div>
-              </div>
-            </div>
-            
-            <h3 style="margin-bottom: 15px; color: #2c3e50;">تفاصيل المستخلصات</h3>
-            <table class="transactions-table">
-              <thead>
-                <tr>
-                  <th>رقم المستخلص</th>
-                  <th>التاريخ</th>
-                  <th>المشروع</th>
-                  <th>المبلغ</th>
-                  <th>نسبة الإنجاز</th>
-                  <th>الحالة</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${contractorExtracts.length > 0 ? contractorExtracts.map(extract => `
-                  <tr>
-                    <td>${escapeHtml(extract.extract_number) || 'غير محدد'}</td>
-                    <td>${new Date(extract.extract_date).toLocaleDateString('en-GB')}</td>
-                    <td>${escapeHtml(extract.project_name) || 'غير محدد'}</td>
-                    <td>${Number(extract.amount).toLocaleString()} ⃁</td>
-                    <td>${extract.percentage_completed || 0}%</td>
-                    <td>
-                      <span class="status-badge ${extract.status === 'مدفوع' || extract.status === 'مكتمل' ? 'status-paid' : extract.status === 'قيد المراجعة' ? 'status-review' : 'status-unpaid'}">
-                        ${escapeHtml(extract.status) || 'غير محدد'}
-                      </span>
-                    </td>
-                  </tr>
-                `).join('') : `
-                  <tr>
-                    <td colspan="6" style="text-align: center; padding: 40px; color: #6c757d;">
-                      لا توجد مستخلصات في الفترة المحددة
-                    </td>
-                  </tr>
-                `}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <script>
-          window.onload = function() {
-            window.print();
-            window.onafterprint = function() {
-              window.close();
-            };
-          };
-        </script>
-      </body>
-      </html>
-    `;
-
-    if (printWindow) {
-      printWindow.document.write(printContent);
-      printWindow.document.close();
     }
   };
 
@@ -536,26 +136,29 @@ const ContractorsPage = () => {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">إجمالي العقود</CardTitle>
+            <CardTitle className="text-sm font-medium">إجمالي المستحق</CardTitle>
             <FileText className="h-4 w-4 text-blue-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{Number(totalContracts) > 0 ? Number(totalContracts).toLocaleString() : '0'}</div>
+            <div className="text-2xl font-bold">{balanceReady ? Number(totalContracts).toLocaleString('en-US') : '—'}</div>
             <p className="text-xs text-muted-foreground">ريال سعودي</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">المدفوعات المعلقة</CardTitle>
+            <CardTitle className="text-sm font-medium">المتبقي للمقاولين</CardTitle>
             <DollarSign className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600">{Number(totalPendingPayments) > 0 ? Number(totalPendingPayments).toLocaleString() : '0'}</div>
+            <div className="text-2xl font-bold text-red-600">{balanceReady ? Number(totalPendingPayments).toLocaleString('en-US') : '—'}</div>
             <p className="text-xs text-muted-foreground">ريال سعودي</p>
           </CardContent>
         </Card>
       </div>
+
+      <ContractorDuesSection rows={dues} loading={duesQuery.isLoading} error={duesQuery.error} onRefresh={() => duesQuery.refetch()}
+        requestedName={showAccountStatement ? selectedContractor?.name : null} onClose={() => setShowAccountStatement(false)} />
 
       {/* Contractors Table */}
       <Card>
@@ -604,8 +207,8 @@ const ContractorsPage = () => {
                   <TableHead className="text-right">الشخص المسؤول</TableHead>
                   <TableHead className="text-right">الهاتف</TableHead>
                   <TableHead className="text-right">المشاريع المكلف بها</TableHead>
-                  <TableHead className="text-right">إجمالي العقود</TableHead>
-                  <TableHead className="text-right">المدفوعات المعلقة</TableHead>
+                  <TableHead className="text-right">إجمالي المستحق</TableHead>
+                  <TableHead className="text-right">المتبقي للمقاولين</TableHead>
                   <TableHead className="text-right">التقييم</TableHead>
                   <TableHead className="text-right">الحالة</TableHead>
                   <TableHead className="text-right">الإجراءات</TableHead>
@@ -618,9 +221,9 @@ const ContractorsPage = () => {
                     <TableCell>{contractor.specialization}</TableCell>
                     <TableCell>{contractor.email}</TableCell>
                     <TableCell>{contractor.phone}</TableCell>
-                    <TableCell>{contractorStats[contractor.id]?.projects || 0} مشروع</TableCell>
-                    <TableCell>{(contractorStats[contractor.id]?.totalContracts || 0).toLocaleString()} ⃁</TableCell>
-                    <TableCell className="text-red-600">{(contractorStats[contractor.id]?.pendingPayments || 0).toLocaleString()} ⃁</TableCell>
+                    <TableCell>{balanceReady ? (contractorStats[contractor.id]?.projects || 0) : '—'} مشروع</TableCell>
+                    <TableCell>{balanceReady ? (contractorStats[contractor.id]?.totalContracts || 0).toLocaleString('en-US') : '—'} ⃁</TableCell>
+                    <TableCell className="text-red-600">{balanceReady ? (contractorStats[contractor.id]?.pendingPayments || 0).toLocaleString('en-US') : '—'} ⃁</TableCell>
                     <TableCell>
                       <Badge variant="outline">ممتاز</Badge>
                     </TableCell>
@@ -634,6 +237,8 @@ const ContractorsPage = () => {
                             setSelectedContractor(contractor);
                             setShowAccountStatement(true);
                           }}
+                          disabled={!balanceReady}
+                          title="كشف مستحقات المقاول والمشاريع"
                         >
                           <Receipt className="w-4 h-4" />
                         </Button>
@@ -754,54 +359,7 @@ const ContractorsPage = () => {
         }}
       />
 
-      {/* Account Statement Dialog */}
-      <Dialog open={showAccountStatement} onOpenChange={setShowAccountStatement}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>كشف حساب المقاول</DialogTitle>
-            <DialogDescription>
-              كشف حساب تفصيلي للمقاول: {selectedContractor?.name}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 pt-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="start-date">من تاريخ</Label>
-                <Input
-                  id="start-date"
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="end-date">إلى تاريخ</Label>
-                <Input
-                  id="end-date"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="flex gap-2 pt-4">
-              <Button 
-                onClick={() => selectedContractor && printAccountStatement(selectedContractor)}
-                className="flex-1"
-              >
-                <Printer className="w-4 h-4 ml-2" />
-                طباعة الكشف
-              </Button>
-              <Button 
-                variant="outline" 
-                onClick={() => setShowAccountStatement(false)}
-              >
-                إلغاء
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+
     </div>
   );
 };

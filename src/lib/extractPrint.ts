@@ -119,8 +119,8 @@ export const printExtract = (extract: any, company: 'suhail' | 'tamlik' = 'suhai
       .join('');
     const t = installmentTotals(extract);
     installmentsHtml = `<table class="inst"><thead><tr><th>#</th><th>قيمة الدفعة</th><th>حالة التعميد</th><th>تاريخ التعميد</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="fin"><div class="row"><span>المبلغ المدفوع (الدفعات المعمّدة)</span><b>${formatCurrency(t.paid)}</b></div>
-      <div class="row total"><span>المتبقي من المستخلص</span><b>${formatCurrency(t.remaining)}</b></div></div>`;
+      <div class="fin"><div class="row"><span>إجمالي الدفعات المدفوعة (تم دفعها)</span><b>${formatCurrency(t.paid)}</b></div></div>
+      <div class="fin"><div class="row total"><span>قيمة المستخلص الحالي (معتمدة ولم تُدفع بعد)</span><b>${formatCurrency(t.remaining)}</b></div></div>`;
   }
 
   // التواقيع

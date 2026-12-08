@@ -277,8 +277,8 @@ const ExtractsPage = () => {
                       {extract.payment_type === 'دفعات' ? (
                         <div className="flex flex-col gap-1 text-xs">
                           <Badge variant="outline">{(Array.isArray(extract.installments_approvals) ? extract.installments_approvals.length : 0) || extract.installments_count} دفعات</Badge>
-                          <span className="text-green-700">مدفوع: {formatCurrency(installmentTotals(extract).paid)}</span>
-                          <span className="text-orange-600">متبقي: {formatCurrency(installmentTotals(extract).remaining)}</span>
+                          <span className="text-green-700">إجمالي المدفوع: {formatCurrency(installmentTotals(extract).paid)}</span>
+                          <span className="text-orange-600">المستخلص الحالي (لم يُدفع): {formatCurrency(installmentTotals(extract).remaining)}</span>
                         </div>
                       ) : (
                         <Badge variant="secondary">كامل</Badge>

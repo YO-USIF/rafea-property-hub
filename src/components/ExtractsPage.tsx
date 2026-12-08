@@ -1,4 +1,5 @@
 import { installmentTotals } from '@/lib/extractInstallments';
+import { printExtract } from '@/lib/extractPrint';
 import React, { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -293,6 +294,10 @@ const ExtractsPage = () => {
                               <span className="text-xs font-bold">دفعة {inst.index}: {formatCurrency(Number(inst.amount) || 0)}</span>
                               {inst.approved ? (
                                 <div className="flex items-center gap-1">
+                                  <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[10px] text-blue-600" title="طباعة مستخلص هذه الدفعة"
+                                    onClick={() => printExtract(extract, (extract.project_name || '').includes('سهيل') ? 'suhail' : 'tamlik', inst.index)}>
+                                    🖨 مستخلص
+                                  </Button>
                                   <Badge variant="default" className="bg-green-600 hover:bg-green-700 text-[10px] px-1.5 py-0">
                                     <CheckCircle2 className="w-3 h-3 ml-0.5" />
                                     معتمد

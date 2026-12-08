@@ -18,3 +18,14 @@ export function installmentTotals(extract: { amount?: number | null; payment_typ
   const entered = list.reduce((s, i) => s + cents(i.amount), 0);
   return { total: total / 100, paid: Math.min(paid, total) / 100, remaining: Math.max(0, total - paid) / 100, unentered: Math.max(0, total - entered) / 100 };
 }
+
+/** Figures for the extract issued for one approved payment: earlier approved payments count as previously paid. */
+export function installmentExtract(extract: { amount?: number | null; installments_approvals?: any }, index: number) {
+  const list: Installment[] = Array.isArray(extract.installments_approvals) ? extract.installments_approvals : [];
+  const current = list.find(i => i.index === index);
+  const previousList = list.filter(i => i.approved && i.index !== index && (i.index < index));
+  const previous = previousList.reduce((s, i) => s + cents(i.amount), 0);
+  const now = cents(current?.amount);
+  const total = cents(extract.amount);
+  return { current: now / 100, previous: previous / 100, previousList, remaining: Math.max(0, total - previous - now) / 100 };
+}

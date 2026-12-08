@@ -1,4 +1,4 @@
-import { installmentTotals } from './extractInstallments';
+import { installmentTotals, installmentExtract } from './extractInstallments';
 import { escapeHtml } from '@/lib/utils';
 import { getUserSignature, getUserDisplayName } from '@/lib/userSignatures';
 
@@ -77,7 +77,7 @@ const openAndPrint = (html: string) => {
   };
 };
 
-export const printExtract = (extract: any, company: 'suhail' | 'tamlik' = 'suhail') => {
+export const printExtract = (extract: any, company: 'suhail' | 'tamlik' = 'suhail', installmentIndex?: number) => {
   const companyName =
     company === 'suhail'
       ? 'شركة سهيل طيبة للتطوير العقاري'
@@ -123,6 +123,21 @@ export const printExtract = (extract: any, company: 'suhail' | 'tamlik' = 'suhai
       <div class="fin"><div class="row total"><span>قيمة المستخلص الحالي (معتمدة ولم تُدفع بعد)</span><b>${formatCurrency(t.remaining)}</b></div></div>`;
   }
 
+  // مستخلص دفعة واحدة معمّدة
+  let titleName = 'مستخلص أعمال';
+  if (installmentIndex) {
+    const p = installmentExtract(extract, installmentIndex);
+    titleName = `مستخلص الدفعة رقم ${installmentIndex}`;
+    finRows = `<div class="row"><span>إجمالي قيمة المستخلص</span><b>${formatCurrency(extract.amount)}</b></div>
+      <div class="row"><span>المبلغ المدفوع سابقاً (الدفعات السابقة)</span><b>${formatCurrency(p.previous)}</b></div>
+      <div class="row total"><span>قيمة هذا المستخلص (الدفعة رقم ${installmentIndex})</span><b>${formatCurrency(p.current)}</b></div>
+      <div class="row"><span>المتبقي بعد هذه الدفعة</span><b>${formatCurrency(p.remaining)}</b></div>`;
+    const prevRows = p.previousList.map(i => `<tr><td>دفعة ${escapeHtml(String(i.index))}</td><td>${formatCurrency(Number(i.amount) || 0)}</td><td>${i.approved_at ? new Date(i.approved_at).toLocaleDateString('en-GB') : '—'}</td></tr>`).join('');
+    installmentsHtml = `<div class="notes"><div class="l">بيان الدفعات السابقة المدفوعة</div></div>` + (prevRows
+      ? `<table class="inst"><thead><tr><th>#</th><th>قيمة الدفعة</th><th>تاريخ التعميد</th></tr></thead><tbody>${prevRows}</tbody><tfoot><tr><td>الإجمالي</td><td colspan="2">${formatCurrency(p.previous)}</td></tr></tfoot></table>`
+      : `<div class="notes"><div class="v">لا توجد دفعات سابقة — هذه أول دفعة.</div></div>`);
+  }
+
   // التواقيع
   const approverStatus = extract.approved
     ? `<div class="sign-status ok">✅ تم التعميد ${extract.approved_at ? new Date(extract.approved_at).toLocaleDateString('en-GB') : ''}</div>`
@@ -141,8 +156,8 @@ export const printExtract = (extract: any, company: 'suhail' | 'tamlik' = 'suhai
         <div class="sub">المدينة المنورة - المملكة العربية السعودية</div>
       </div>
       <div class="title">
-        <div class="name">مستخلص أعمال</div>
-        <div class="no">رقم المستخلص: ${escapeHtml(extract.extract_number || '—')}</div>
+        <div class="name">${titleName}</div>
+        <div class="no">رقم المستخلص: ${escapeHtml(extract.extract_number || '—')}${installmentIndex ? ' / د' + installmentIndex : ''}</div>
       </div>
       <div class="body">
         <div class="grid">

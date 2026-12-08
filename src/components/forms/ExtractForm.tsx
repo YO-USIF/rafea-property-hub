@@ -488,14 +488,16 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
               const diff = Math.round(((Number(formData.amount) || 0) - entered) * 100) / 100;
               return (
                 <div className="space-y-2 md:col-span-2 rounded-md border p-3">
-                  <Label>الدفعات (أدخل كل دفعة على حدة)</Label>
+                  <Label>الدفعات (أدخل كل دفعة على حدة){formData.tax_included ? " — أدخل المبلغ قبل الضريبة وتُضاف 15% تلقائياً" : ""}</Label>
                   {installmentAmounts.map((amt, i) => {
                     const approved = !!savedInstallments.find(x => x.index === i + 1)?.approved;
                     return (
                       <div key={i} className="flex items-center gap-2">
                         <span className="w-20 text-sm">دفعة {i + 1}</span>
-                        <Input type="number" step="0.01" value={amt} disabled={approved} className="font-semibold"
-                          onChange={(e) => { const v = parseFloat(e.target.value) || 0; setInstallmentAmounts(prev => prev.map((x, j) => j === i ? v : x)); }} />
+                        <Input type="number" step="0.01" value={formData.tax_included ? Math.round(amt / 1.15 * 100) / 100 : amt} disabled={approved} className="font-semibold"
+                          placeholder={formData.tax_included ? 'المبلغ قبل الضريبة' : undefined}
+                          onChange={(e) => { const raw = parseFloat(e.target.value) || 0; const v = formData.tax_included ? Math.round(raw * 1.15 * 100) / 100 : raw; setInstallmentAmounts(prev => prev.map((x, j) => j === i ? v : x)); }} />
+                        {formData.tax_included && <span className="text-xs text-muted-foreground whitespace-nowrap">+ ضريبة 15% = {Number(amt).toLocaleString('en-US')}</span>}
                         {approved ? <span className="text-xs text-green-600 whitespace-nowrap">✅ معمّدة</span> : (
                           installmentAmounts.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setInstallmentAmounts(prev => prev.filter((_, j) => j !== i))}>حذف</Button>
                         )}

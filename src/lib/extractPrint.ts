@@ -130,7 +130,9 @@ export const printExtract = (extract: any, company: 'suhail' | 'tamlik' = 'suhai
     titleName = `مستخلص الدفعة رقم ${installmentIndex}`;
     finRows = `<div class="row"><span>إجمالي قيمة المستخلص</span><b>${formatCurrency(extract.amount)}</b></div>
       <div class="row"><span>المبلغ المدفوع سابقاً (الدفعات السابقة)</span><b>${formatCurrency(p.previous)}</b></div>
-      <div class="row total"><span>قيمة هذا المستخلص (الدفعة رقم ${installmentIndex})</span><b>${formatCurrency(p.current)}</b></div>
+      ${extract.tax_included ? `<div class="row"><span>قيمة الدفعة قبل الضريبة</span><b>${formatCurrency(p.current / 1.15)}</b></div>
+      <div class="row"><span>ضريبة القيمة المضافة (15%)</span><b>${formatCurrency(p.current - p.current / 1.15)}</b></div>` : ''}
+      <div class="row total"><span>قيمة هذا المستخلص (الدفعة رقم ${installmentIndex})${extract.tax_included ? ' شامل الضريبة' : ''}</span><b>${formatCurrency(p.current)}</b></div>
       <div class="row"><span>المتبقي بعد هذه الدفعة</span><b>${formatCurrency(p.remaining)}</b></div>`;
     const prevRows = p.previousList.map(i => `<tr><td>دفعة ${escapeHtml(String(i.index))}</td><td>${formatCurrency(Number(i.amount) || 0)}</td><td>${i.approved_at ? new Date(i.approved_at).toLocaleDateString('en-GB') : '—'}</td></tr>`).join('');
     installmentsHtml = `<div class="notes"><div class="l">بيان الدفعات السابقة المدفوعة</div></div>` + (prevRows
@@ -139,11 +141,14 @@ export const printExtract = (extract: any, company: 'suhail' | 'tamlik' = 'suhai
   }
 
   // التواقيع
-  const approverStatus = extract.approved
-    ? `<div class="sign-status ok">✅ تم التعميد ${extract.approved_at ? new Date(extract.approved_at).toLocaleDateString('en-GB') : ''}</div>`
+  const inst = installmentIndex && Array.isArray(extract.installments_approvals) ? extract.installments_approvals.find((i: any) => i.index === installmentIndex) : null;
+  const isApproved = inst ? !!inst.approved : !!extract.approved;
+  const approvedAt = inst ? inst.approved_at : extract.approved_at;
+  const approverStatus = isApproved
+    ? `<div class="sign-status ok">✅ تم التعميد ${approvedAt ? new Date(approvedAt).toLocaleDateString('en-GB') : ''}</div>`
     : `<div class="sign-status pending">لم يتم التعميد بعد</div>`;
   const approverName = extract.approver_name || 'م/ يوسف صلاح يوسف';
-  const approverSig = extract.approved ? (getUserSignature(approverName) || '/signatures/yousef-signature.jpeg') : null;
+  const approverSig = isApproved ? (getUserSignature(approverName) || '/signatures/yousef-signature.jpeg') : null;
 
   const html = `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

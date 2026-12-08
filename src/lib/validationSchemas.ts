@@ -156,8 +156,9 @@ export const extractFormSchema = z.object({
   
   project_id: z.string().nullable().optional(),
   
+  // يُسمح بصفر: أعمال بالإنجاز تُمتر بعد الانتهاء فتكون القيمة غير معروفة عند الإنشاء
   amount: z.number()
-    .positive({ message: errorMessages.positiveNumber })
+    .min(0, { message: 'المبلغ لا يمكن أن يكون سالباً' })
     .max(1000000000, { message: 'المبلغ يجب أن يكون أقل من مليار' }),
   
   amount_before_tax: z.number()

@@ -217,7 +217,7 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
       const validatedData: any = extractFormSchema.parse(extractPayload);
       if (validatedData.payment_type === 'دفعات') {
         const entered = installmentAmounts.reduce((t, n) => t + (Number(n) || 0), 0);
-        if (entered - Number(validatedData.amount || 0) > 0.009) throw new Error('مجموع الدفعات يتجاوز قيمة المستخلص');
+        if (Number(validatedData.amount || 0) > 0 && entered - Number(validatedData.amount || 0) > 0.009) throw new Error('مجموع الدفعات يتجاوز قيمة المستخلص');
         validatedData.installment_amounts = installmentAmounts;
       }
 

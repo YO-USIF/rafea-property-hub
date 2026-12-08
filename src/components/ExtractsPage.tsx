@@ -1,3 +1,4 @@
+import { installmentTotals } from '@/lib/extractInstallments';
 import React, { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -274,7 +275,11 @@ const ExtractsPage = () => {
                     <TableCell className="font-bold text-green-600">{formatCurrency(extract.amount)}</TableCell>
                     <TableCell>
                       {extract.payment_type === 'دفعات' ? (
-                        <Badge variant="outline">{extract.installments_count} دفعات - {formatCurrency(extract.installment_amount || 0)}/دفعة</Badge>
+                        <div className="flex flex-col gap-1 text-xs">
+                          <Badge variant="outline">{(Array.isArray(extract.installments_approvals) ? extract.installments_approvals.length : 0) || extract.installments_count} دفعات</Badge>
+                          <span className="text-green-700">مدفوع: {formatCurrency(installmentTotals(extract).paid)}</span>
+                          <span className="text-orange-600">متبقي: {formatCurrency(installmentTotals(extract).remaining)}</span>
+                        </div>
                       ) : (
                         <Badge variant="secondary">كامل</Badge>
                       )}
@@ -285,7 +290,7 @@ const ExtractsPage = () => {
                         <div className="flex flex-col gap-1 min-w-[180px]">
                           {extract.installments_approvals.map((inst: any) => (
                             <div key={inst.index} className="flex items-center justify-between gap-2 border rounded px-2 py-1 bg-muted/30">
-                              <span className="text-xs font-bold">دفعة {inst.index}</span>
+                              <span className="text-xs font-bold">دفعة {inst.index}: {formatCurrency(Number(inst.amount) || 0)}</span>
                               {inst.approved ? (
                                 <div className="flex items-center gap-1">
                                   <Badge variant="default" className="bg-green-600 hover:bg-green-700 text-[10px] px-1.5 py-0">

@@ -1,0 +1,17 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildInstallments, installmentTotals } from '../src/lib/extractInstallments.ts';
+
+test('approved payment counts as paid and is deducted', () => {
+  const r = installmentTotals({ amount: 100000, payment_type: 'دفعات', status: 'قيد المراجعة', installments_approvals: [
+    { index: 1, amount: 60000, approved: true }, { index: 2, amount: 40000, approved: false }] });
+  assert.equal(r.paid, 60000); assert.equal(r.remaining, 40000);
+});
+test('no approved payment means nothing paid', () => {
+  const r = installmentTotals({ amount: 5000, payment_type: 'دفعات', installments_approvals: [{ index: 1, amount: 5000, approved: false }] });
+  assert.equal(r.paid, 0); assert.equal(r.remaining, 5000);
+});
+test('editing amounts keeps approval of existing payment', () => {
+  const r = buildInstallments([70000, 30000], [{ index: 1, amount: 100000, approved: true, approved_at: 'x', approved_by: 'u' }]);
+  assert.equal(r[0].approved, true); assert.equal(r[0].amount, 70000); assert.equal(r[1].approved, false);
+});

@@ -55,7 +55,13 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
   const { projects } = useProjects();
   const { contractors } = useContractors();
   const [loading, setLoading] = useState(false);
-  const [installmentMode, setInstallmentMode] = useState<'auto' | 'manual'>('auto');
+  const installmentMode = 'manual' as 'auto' | 'manual';
+  const savedInstallments: any[] = Array.isArray((extract as any)?.installments_approvals) ? (extract as any).installments_approvals : [];
+  const [installmentAmounts, setInstallmentAmounts] = useState<number[]>(savedInstallments.map(i => Number(i.amount) || 0));
+  useEffect(() => {
+    const list: any[] = Array.isArray((extract as any)?.installments_approvals) ? (extract as any).installments_approvals : [];
+    setInstallmentAmounts(list.map(i => Number(i.amount) || 0));
+  }, [extract]);
   const [formData, setFormData] = useState<Extract>({
     extract_number: extract?.extract_number || '',
     contractor_name: extract?.contractor_name || '',
@@ -170,6 +176,11 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
     }
   }, [formData.previous_amount, formData.current_amount, formData.tax_included, installmentMode]);
 
+  // While only the first payment exists and it is not approved, it follows the extract value.
+  useEffect(() => {
+    setInstallmentAmounts(prev => prev.length === 1 && !savedInstallments[0]?.approved ? [Number(formData.amount) || 0] : prev);
+  }, [formData.amount]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -197,13 +208,18 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
         attached_file_url_2: formData.attached_file_url_2 || '',
         attached_file_name_2: formData.attached_file_name_2 || '',
         payment_type: formData.payment_type || 'كامل',
-        installments_count: formData.payment_type === 'دفعات' ? Number(formData.installments_count || 2) : 1,
-        installment_amount: formData.payment_type === 'دفعات' ? Number(formData.installment_amount || 0) : 0,
+        installments_count: formData.payment_type === 'دفعات' ? Math.max(1, installmentAmounts.length) : 1,
+        installment_amount: formData.payment_type === 'دفعات' ? Number(installmentAmounts[0] || 0) : 0,
         zone: formData.zone || null,
       };
 
       // التحقق من صحة البيانات باستخدام Zod
-      const validatedData = extractFormSchema.parse(extractPayload);
+      const validatedData: any = extractFormSchema.parse(extractPayload);
+      if (validatedData.payment_type === 'دفعات') {
+        const entered = installmentAmounts.reduce((t, n) => t + (Number(n) || 0), 0);
+        if (entered - Number(validatedData.amount || 0) > 0.009) throw new Error('مجموع الدفعات يتجاوز قيمة المستخلص');
+        validatedData.installment_amounts = installmentAmounts;
+      }
 
       if (extract?.id) {
         await updateExtract.mutateAsync({ id: extract.id, ...validatedData });
@@ -453,14 +469,8 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
               <Select
                 value={formData.payment_type || 'كامل'}
                 onValueChange={(value) => {
-                  const count = value === 'كامل' ? 1 : (formData.installments_count || 2);
-                  const installmentAmt = value === 'دفعات' && installmentMode === 'auto' && formData.amount > 0 ? Math.round((formData.amount / count) * 100) / 100 : (value === 'دفعات' ? formData.installment_amount : 0);
-                  setFormData(prev => ({ 
-                    ...prev, 
-                    payment_type: value,
-                    installments_count: count,
-                    installment_amount: installmentAmt
-                  }));
+                  setFormData(prev => ({ ...prev, payment_type: value }));
+                  if (value === 'دفعات' && installmentAmounts.length === 0) setInstallmentAmounts([Number(formData.amount) || 0]);
                 }}
               >
                 <SelectTrigger>
@@ -473,70 +483,33 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
               </Select>
             </div>
 
-            {formData.payment_type === 'دفعات' && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="installments_count">عدد الدفعات</Label>
-                  <Input
-                    id="installments_count"
-                    type="number"
-                    min="2"
-                    max="24"
-                    value={formData.installments_count}
-                    onChange={(e) => {
-                      const count = parseInt(e.target.value) || 2;
-                      setFormData(prev => ({
-                        ...prev,
-                        installments_count: count,
-                        installment_amount: installmentMode === 'auto' && prev.amount > 0
-                          ? Math.round((prev.amount / count) * 100) / 100
-                          : prev.installment_amount,
-                      }));
-                    }}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>طريقة تقسيم الدفعات</Label>
-                  <Select
-                    value={installmentMode}
-                    onValueChange={(value: 'auto' | 'manual') => {
-                      setInstallmentMode(value);
-                      if (value === 'auto') {
-                        const count = formData.installments_count || 2;
-                        const amt = formData.amount > 0 ? Math.round((formData.amount / count) * 100) / 100 : 0;
-                        setFormData(prev => ({ ...prev, installment_amount: amt }));
-                      }
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="auto">تقسيم تلقائي متساوٍ</SelectItem>
-                      <SelectItem value="manual">إدخال يدوي</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <Label>قيمة كل دفعة</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={formData.installment_amount}
-                    disabled={installmentMode === 'auto'}
-                    onChange={(e) =>
-                      setFormData(prev => ({ ...prev, installment_amount: parseFloat(e.target.value) || 0 }))
-                    }
-                    className={installmentMode === 'auto' ? 'bg-muted/50 font-semibold' : 'font-semibold'}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {installmentMode === 'auto'
-                      ? 'يحسب تلقائياً: إجمالي المبلغ ÷ عدد الدفعات'
-                      : 'أدخل قيمة الدفعة يدوياً'}
+            {formData.payment_type === 'دفعات' && (() => {
+              const entered = installmentAmounts.reduce((t, n) => t + (Number(n) || 0), 0);
+              const diff = Math.round(((Number(formData.amount) || 0) - entered) * 100) / 100;
+              return (
+                <div className="space-y-2 md:col-span-2 rounded-md border p-3">
+                  <Label>الدفعات (أدخل كل دفعة على حدة)</Label>
+                  {installmentAmounts.map((amt, i) => {
+                    const approved = !!savedInstallments.find(x => x.index === i + 1)?.approved;
+                    return (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="w-20 text-sm">دفعة {i + 1}</span>
+                        <Input type="number" step="0.01" value={amt} disabled={approved} className="font-semibold"
+                          onChange={(e) => { const v = parseFloat(e.target.value) || 0; setInstallmentAmounts(prev => prev.map((x, j) => j === i ? v : x)); }} />
+                        {approved ? <span className="text-xs text-green-600 whitespace-nowrap">✅ معمّدة</span> : (
+                          installmentAmounts.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setInstallmentAmounts(prev => prev.filter((_, j) => j !== i))}>حذف</Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <Button type="button" variant="outline" size="sm" disabled={installmentAmounts.length >= 24}
+                    onClick={() => setInstallmentAmounts(prev => [...prev, diff > 0 ? diff : 0])}>+ إضافة دفعة</Button>
+                  <p className={`text-xs ${diff < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                    مجموع الدفعات: {entered.toLocaleString('en-US')} — {diff > 0 ? `غير مُدخل: ${diff.toLocaleString('en-US')}` : diff < 0 ? `يتجاوز قيمة المستخلص بـ ${Math.abs(diff).toLocaleString('en-US')}` : 'مطابق لقيمة المستخلص'}
                   </p>
                 </div>
-              </>
-            )}
+              );
+            })()}
 
             <div className="space-y-2 md:col-span-2">
               <Label htmlFor="status">الحالة</Label>

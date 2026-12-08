@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { buildInstallments } from '@/lib/extractInstallments';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 import { useUserRole } from './useUserRole';
@@ -76,18 +77,10 @@ export const useExtracts = () => {
   const createExtract = useMutation({
     mutationFn: async (extractData: any) => {
       // توليد قائمة تعميد الدفعات إذا كان نوع الدفع دفعات
-      let installments_approvals: any[] = [];
-      if (extractData.payment_type === 'دفعات' && Number(extractData.installments_count) > 1) {
-        const count = Number(extractData.installments_count);
-        const amt = Number(extractData.installment_amount) || 0;
-        installments_approvals = Array.from({ length: count }, (_, i) => ({
-          index: i + 1,
-          amount: amt,
-          approved: false,
-          approved_at: null,
-          approved_by: null,
-        }));
-      }
+      const { installment_amounts, ...rest } = extractData;
+      extractData = rest;
+      const installments_approvals = extractData.payment_type === 'دفعات' && Array.isArray(installment_amounts)
+        ? buildInstallments(installment_amounts) : [];
 
       const { data, error } = await supabase
         .from('extracts')
@@ -143,26 +136,14 @@ export const useExtracts = () => {
         cleanedData.project_id = null;
       }
 
-      // إعادة توليد قائمة تعميد الدفعات عند تغيّر نوع الدفع أو عدد الدفعات
-      if (cleanedData.payment_type !== undefined || cleanedData.installments_count !== undefined) {
-        const { data: current } = await supabase
-          .from('extracts')
-          .select('payment_type, installments_count, installment_amount, installments_approvals')
-          .eq('id', id)
-          .single();
-
-        const newPaymentType = cleanedData.payment_type ?? current?.payment_type;
-        const newCount = Number(cleanedData.installments_count ?? current?.installments_count ?? 1);
-        const newAmt = Number(cleanedData.installment_amount ?? current?.installment_amount ?? 0);
-        const prevApprovals: any[] = Array.isArray((current as any)?.installments_approvals) ? (current as any).installments_approvals : [];
-
-        if (newPaymentType === 'دفعات' && newCount > 1) {
-          cleanedData.installments_approvals = Array.from({ length: newCount }, (_, i) => {
-            const existing = prevApprovals.find((p: any) => p.index === i + 1);
-            return existing
-              ? { ...existing, amount: newAmt }
-              : { index: i + 1, amount: newAmt, approved: false, approved_at: null, approved_by: null };
-          });
+      // إعادة بناء الدفعات من المبالغ المدخلة مع الحفاظ على تعميد كل دفعة
+      const amounts = cleanedData.installment_amounts;
+      delete cleanedData.installment_amounts;
+      if (cleanedData.payment_type !== undefined) {
+        if (cleanedData.payment_type === 'دفعات' && Array.isArray(amounts)) {
+          const { data: current } = await supabase.from('extracts').select('installments_approvals').eq('id', id).single();
+          const prev: any[] = Array.isArray((current as any)?.installments_approvals) ? (current as any).installments_approvals : [];
+          cleanedData.installments_approvals = buildInstallments(amounts, prev);
         } else {
           cleanedData.installments_approvals = [];
         }

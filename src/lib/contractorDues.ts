@@ -1,16 +1,19 @@
+import { installmentTotals } from './extractInstallments';
 import { partyBalances, type ScheduledPayment } from './paymentSchedule';
 export interface ContractorWork {
   id: string; contractor_name: string; project_id: string | null; project_name: string;
   amount: number; number: string; date: string; description: string | null; kind: 'extract'; status: string;
+  payment_type?: string | null; installments_approvals?: unknown;
 }
 // The statement covers extracts only: assignment orders never enter contractor dues.
 export function contractorDues(names: string[], works: ContractorWork[], payments: ScheduledPayment[]) {
   const extracts = works.filter(w => w.kind === 'extract');
   const balances = partyBalances(extracts.map(w => ({ kind: 'contractor', name: w.contractor_name, amount: Number(w.amount) })), payments.filter(p => p.kind === 'contractor'));
   const paidExtracts = new Map<string, number>();
-  extracts.filter(w => w.status === 'مدفوع').forEach(w => {
+  // Paid extracts count in full; approved payments of an extract count as paid.
+  extracts.forEach(w => {
     const name = w.contractor_name.trim();
-    paidExtracts.set(name, (paidExtracts.get(name) || 0) + Math.round(Number(w.amount) * 100));
+    paidExtracts.set(name, (paidExtracts.get(name) || 0) + Math.round(installmentTotals(w).paid * 100));
   });
   const allNames = [...new Set([...names.map(n => n.trim()), ...balances.map(b => b.name)])].filter(Boolean);
   return allNames.map(name => {

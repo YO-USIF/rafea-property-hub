@@ -25,7 +25,7 @@ export function useContractorDues() {
         }
       };
       const [extracts, schedules] = await Promise.all([
-        fetchAll('extracts', 'id,contractor_name,project_id,project_name,amount,extract_number,extract_date,description,status'),
+        fetchAll('extracts', 'id,contractor_name,project_id,project_name,amount,extract_number,extract_date,description,status,payment_type,installments_approvals'),
         fetchAll('weekly_payment_schedules', 'id,payments'),
       ]);
       const works: ContractorWork[] = extracts.map(r => ({ ...r, kind: 'extract' as const, number: r.extract_number, date: r.extract_date }));

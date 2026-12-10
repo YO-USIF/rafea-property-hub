@@ -107,6 +107,7 @@ export async function printContract(
     : `<div class="sig"><div class="role">الطرف الأول (المالك)</div><br/><br/>الاسم والتوقيع</div>`;
 
   const todayStr = new Date().toLocaleDateString('en-GB');
+  const contractDateStr = contract.contract_date ? new Date(contract.contract_date).toLocaleDateString('en-GB') : todayStr;
 
   const content = `
     <!DOCTYPE html>
@@ -275,7 +276,7 @@ export async function printContract(
           <div class="sig">
             <div class="role">تاريخ الإعداد</div>
             <br/><br/>
-            <div style="font-weight:800;">${todayStr}</div>
+            <div style="font-weight:800;">${escapeHtml(contractDateStr)}</div>
           </div>
         </div>
 

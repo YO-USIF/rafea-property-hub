@@ -281,7 +281,7 @@ export async function printContract(
         </div>
 
         <div class="footer">
-          <span>حُرّر بتاريخ ${todayStr}</span>
+          <span>حُرّر بتاريخ ${escapeHtml(contractDateStr)}</span>
           <span>عقد رقم ${escapeHtml(contract.contract_number)} — صفحة 2 من 2</span>
         </div>
       </div>

@@ -48,7 +48,7 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
   const names = useMemo(() => [...new Set(open.map(d => d.w.contractor_name.trim()))].filter(Boolean), [open]);
   const q = search.trim();
   const rows = open.filter(d => contractor === ALL || d.w.contractor_name.trim() === contractor)
-    .filter(d => !q || String(d.w.number).includes(q) || (d.w.description || '').includes(q) || d.w.contractor_name.includes(q));
+    .filter(d => !q || String(d.w.number).includes(q) || (d.w.description || '').includes(q) || (d.w.project_name || '').includes(q) || d.w.contractor_name.includes(q));
   const totalRemaining = rows.reduce((s, d) => s + d.t.remaining, 0);
 
   return <Card>
@@ -58,13 +58,13 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
       <div className="flex flex-wrap gap-2">
         <Select value={contractor} onValueChange={setContractor}><SelectTrigger className="w-full sm:w-64" aria-label="المقاول"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={ALL}>كل المقاولين</SelectItem>{names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
-        <Input className="flex-1 min-w-56" aria-label="بحث دفعات المستخلصات" placeholder="بحث برقم المستخلص أو بيان الأعمال" value={search} onChange={e => setSearch(e.target.value)} />
+        <Input className="flex-1 min-w-56" aria-label="بحث دفعات المستخلصات" placeholder="بحث برقم المستخلص أو المشروع أو بيان الأعمال" value={search} onChange={e => setSearch(e.target.value)} />
         <Button variant="outline" disabled={loading || !!error || !rows.length} onClick={() => print(rows.map(d => d.w))}><Printer className="h-4 w-4 ml-2" />{contractor === ALL ? 'طباعة كل المقاولين' : 'طباعة دفعات المقاول'}</Button>
         <Button variant="outline" disabled={loading || !!error || !rows.length || exporting} onClick={() => excel(rows.map(d => d.w))}><FileSpreadsheet className="h-4 w-4 ml-2" />{exporting ? 'جارٍ التصدير…' : 'تصدير إكسل'}</Button>
       </div>
       {loading ? <p>جارٍ تحميل المستخلصات…</p> : error ? <p role="alert" className="text-destructive">تعذر تحميل المستخلصات؛ تحقق من الصلاحيات ثم حدّث الصفحة.</p> :
-        <div className="overflow-x-auto border rounded-lg max-h-[32rem]"><Table className="min-w-[1050px]"><TableHeader><TableRow>
-          {['رقم المستخلص', 'المقاول', 'بيان الأعمال', 'قيمة المستخلص', 'المدفوع سابقاً', 'الدفعة الحالية', 'المتبقي بعد الدفعة', 'التعميد'].map(h => <TableHead key={h} className="text-right">{h}</TableHead>)}
+        <div className="overflow-x-auto border rounded-lg max-h-[32rem]"><Table className="min-w-[1200px]"><TableHeader><TableRow>
+          {['رقم المستخلص', 'المقاول', 'المشروع', 'بيان الأعمال', 'قيمة المستخلص', 'المدفوع سابقاً', 'الدفعة الحالية', 'المتبقي بعد الدفعة', 'التعميد'].map(h => <TableHead key={h} className="text-right">{h}</TableHead>)}
         </TableRow></TableHeader><TableBody>
           {rows.map(({ w, t }) => {
             const value = parseFloat(amounts[w.id] || '') || 0;
@@ -74,6 +74,7 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
             return <TableRow key={w.id}>
               <TableCell className="whitespace-nowrap font-medium">{w.number}</TableCell>
               <TableCell>{w.contractor_name}</TableCell>
+              <TableCell>{w.project_name || '—'}</TableCell>
               <TableCell className="max-w-xs text-sm">{w.description || '—'}</TableCell>
               <TableCell className="whitespace-nowrap">{unknown ? <Badge variant="outline">لم تُحدَّد بعد</Badge> : <>{money(t.total)} {RIYAL}</>}</TableCell>
               <TableCell className="whitespace-nowrap text-green-700">{money(t.paid)} {RIYAL}</TableCell>
@@ -83,8 +84,8 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
               <TableCell>{canApprove && <Button size="sm" disabled={value <= 0 || over || pay.isPending} onClick={() => setConfirm({ work: w, pay: value, after })}>تعميد الدفعة</Button>}</TableCell>
             </TableRow>;
           })}
-          {!rows.length && <TableRow><TableCell colSpan={8} className="text-center py-6 text-muted-foreground">لا توجد مستخلصات غير مدفوعة</TableCell></TableRow>}
-          {!!rows.length && <TableRow className="font-bold bg-muted/50"><TableCell colSpan={6}>إجمالي المتبقي على المستخلصات المعروضة</TableCell><TableCell colSpan={2}>{money(totalRemaining)} {RIYAL}</TableCell></TableRow>}
+          {!rows.length && <TableRow><TableCell colSpan={9} className="text-center py-6 text-muted-foreground">لا توجد مستخلصات غير مدفوعة</TableCell></TableRow>}
+          {!!rows.length && <TableRow className="font-bold bg-muted/50"><TableCell colSpan={7}>إجمالي المتبقي على المستخلصات المعروضة</TableCell><TableCell colSpan={2}>{money(totalRemaining)} {RIYAL}</TableCell></TableRow>}
         </TableBody></Table></div>}
     </CardContent>
     <AlertDialog open={!!confirm} onOpenChange={o => { if (!o) setConfirm(null); }}><AlertDialogContent dir="rtl"><AlertDialogHeader>

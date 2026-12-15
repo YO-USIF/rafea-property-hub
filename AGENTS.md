@@ -6,3 +6,4 @@
 - Contractor dues statements reuse the weekly payment name-snapshot balance rules and group work by project ID (external projects by name); unallocated transfers reduce only contractor totals, because schedules have no project reference.
 - Contractor statement reads are owner-scoped for employees, paginated, and fail visibly on any source error, so missing permissions or API limits never appear as a complete balance.
 - Extract payments are stored in installments_approvals with per-payment amounts; paid = approved amounts (or full when status مدفوع) via src/lib/extractInstallments.ts, shared by dues, print and list so they never disagree.
+- AuthContext lives in src/hooks/authContext.ts, separate from AuthProvider/useAuth, so hot reloads of useAuth.tsx never split provider and consumers onto different context objects (blank screen).

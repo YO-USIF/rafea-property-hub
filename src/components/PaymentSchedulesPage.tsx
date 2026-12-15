@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserRole } from '@/hooks/useUserRole';
+import { useContractorDues } from '@/hooks/useContractorDues';
+import ContractorPaymentsSection from '@/components/ContractorPaymentsSection';
 import { useToast } from '@/hooks/use-toast';
 import { usePaymentSchedules, type PaymentSchedule } from '@/hooks/usePaymentSchedules';
 import { installmentTotals } from '@/lib/extractInstallments';
@@ -25,6 +27,7 @@ const PAGE = 'payment_schedules';
 export default function PaymentSchedulesPage() {
   const { user } = useAuth();
   const { isAdmin, isManager } = useUserRole();
+  const extractWorks = useContractorDues();
   const { toast } = useToast();
   const [week, setWeek] = useState(() => weekStart(new Date()));
   const { schedules, isLoading, error, refetch, save, remove, setTransferred } = usePaymentSchedules(week);
@@ -144,6 +147,8 @@ export default function PaymentSchedulesPage() {
         </div></TableCell></TableRow>;
       })}
     </TableBody></Table></div>}
+
+    <ContractorPaymentsSection works={extractWorks.data?.works || []} loading={extractWorks.isLoading} error={extractWorks.error} canApprove={isAdmin} />
 
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">أرصدة المقاولين والموردين بعد خصم الدفعات المعمّدة</h2><div className="relative w-full sm:w-64"><Search className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" /><Input aria-label="بحث الأرصدة" className="pr-9" placeholder="بحث بالاسم" value={balanceSearch} onChange={e => setBalanceSearch(e.target.value)} /></div></div>

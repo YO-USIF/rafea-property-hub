@@ -7,3 +7,4 @@
 - Contractor statement reads are owner-scoped for employees, paginated, and fail visibly on any source error, so missing permissions or API limits never appear as a complete balance.
 - Extract payments are stored in installments_approvals with per-payment amounts; paid = approved amounts (or full when status مدفوع) via src/lib/extractInstallments.ts, shared by dues, print and list so they never disagree.
 - AuthContext lives in src/hooks/authContext.ts, separate from AuthProvider/useAuth, so hot reloads of useAuth.tsx never split provider and consumers onto different context objects (blank screen).
+- A payment approved from the contractor payments table goes through applyPayment (src/lib/extractInstallments.ts) and useExtractPayment, which re-reads the extract and checks updated_at, so it lands in installments_approvals like any other approved payment and concurrent edits fail visibly.

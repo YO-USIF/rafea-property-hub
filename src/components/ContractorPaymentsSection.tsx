@@ -13,7 +13,8 @@ import { RIYAL } from '@/lib/riyal';
 import { useExtractPayment } from '@/hooks/useExtractPayment';
 import { printContractorPayments } from '@/lib/contractorPaymentsPrint';
 import { useToast } from '@/hooks/use-toast';
-import { Printer } from 'lucide-react';
+import { Printer, FileSpreadsheet } from 'lucide-react';
+import { exportContractorPaymentsExcel } from '@/lib/contractorPaymentsExcel';
 
 const ALL = '__all__';
 
@@ -30,6 +31,14 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
   const print = async (list: ContractorWork[]) => {
     try { await printContractorPayments(list); }
     catch (e) { toast({ title: 'تعذر فتح الطباعة', description: e instanceof Error ? e.message : '', variant: 'destructive' }); }
+  };
+
+  const [exporting, setExporting] = useState(false);
+  const excel = async (list: ContractorWork[]) => {
+    setExporting(true);
+    try { await exportContractorPaymentsExcel(list, contractor === ALL ? undefined : contractor); }
+    catch (e) { toast({ title: 'تعذر تصدير ملف إكسل', description: e instanceof Error ? e.message : '', variant: 'destructive' }); }
+    finally { setExporting(false); }
   };
 
   // Unpaid extracts; an extract whose value is still zero (measured later) stays payable until marked paid.
@@ -51,6 +60,7 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
           <SelectContent><SelectItem value={ALL}>كل المقاولين</SelectItem>{names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
         <Input className="flex-1 min-w-56" aria-label="بحث دفعات المستخلصات" placeholder="بحث برقم المستخلص أو بيان الأعمال" value={search} onChange={e => setSearch(e.target.value)} />
         <Button variant="outline" disabled={loading || !!error || !rows.length} onClick={() => print(rows.map(d => d.w))}><Printer className="h-4 w-4 ml-2" />{contractor === ALL ? 'طباعة كل المقاولين' : 'طباعة دفعات المقاول'}</Button>
+        <Button variant="outline" disabled={loading || !!error || !rows.length || exporting} onClick={() => excel(rows.map(d => d.w))}><FileSpreadsheet className="h-4 w-4 ml-2" />{exporting ? 'جارٍ التصدير…' : 'تصدير إكسل'}</Button>
       </div>
       {loading ? <p>جارٍ تحميل المستخلصات…</p> : error ? <p role="alert" className="text-destructive">تعذر تحميل المستخلصات؛ تحقق من الصلاحيات ثم حدّث الصفحة.</p> :
         <div className="overflow-x-auto border rounded-lg max-h-[32rem]"><Table className="min-w-[1050px]"><TableHeader><TableRow>

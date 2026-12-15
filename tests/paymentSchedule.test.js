@@ -33,3 +33,10 @@ it('transferred payments are deducted from party dues, untransferred are not', (
   expect(r.find(b => b.name === 'أحمد')).toMatchObject({ due: 100000, transferred: 30000, remaining: 70000 });
   expect(r.find(b => b.name === 'مورد').remaining).toBe(0);
 });
+
+describe('schedule balances match the contractor dues statement', () => {
+  it('subtracts what extracts already record as paid', () => {
+    const [b] = pb([{ kind: 'contractor', name: 'الوتين الذهبي', amount: 1579513.49, paid: 1359402.34 }], []);
+    expect(b.due).toBe(1579513.49); expect(b.transferred).toBe(1359402.34); expect(b.remaining).toBe(220111.15);
+  });
+});

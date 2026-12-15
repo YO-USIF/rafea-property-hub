@@ -24,3 +24,16 @@ test('approved payment extract shows only its amount and earlier paid payments a
   const r = installmentExtract(e, 2);
   assert.equal(r.current, 30000); assert.equal(r.previous, 40000); assert.equal(r.remaining, 30000);
 });
+
+test('deleting an unapproved payment keeps the approval of the payment after it', () => {
+  const prev = [{ index: 1, amount: 40000, approved: false, approved_at: null, approved_by: null },
+    { index: 2, amount: 60000, approved: true, approved_at: 'x', approved_by: 'u' }];
+  const r = buildInstallments([60000], prev, [2]);
+  assert.deepEqual(r, [{ index: 1, amount: 60000, approved: true, approved_at: 'x', approved_by: 'u' }]);
+  assert.equal(installmentTotals({ amount: 100000, payment_type: 'دفعات', installments_approvals: r }).paid, 60000);
+});
+test('a new payment added after a deletion starts unapproved', () => {
+  const prev = [{ index: 1, amount: 40000, approved: true, approved_at: 'x', approved_by: 'u' }, { index: 2, amount: 60000, approved: false, approved_at: null, approved_by: null }];
+  const r = buildInstallments([40000, 10000], prev, [1, null]);
+  assert.equal(r[0].approved, true); assert.equal(r[1].approved, false);
+});

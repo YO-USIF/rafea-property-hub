@@ -58,9 +58,13 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
   const installmentMode = 'manual' as 'auto' | 'manual';
   const savedInstallments: any[] = Array.isArray((extract as any)?.installments_approvals) ? (extract as any).installments_approvals : [];
   const [installmentAmounts, setInstallmentAmounts] = useState<number[]>(savedInstallments.map(i => Number(i.amount) || 0));
+  // Saved index each row came from (null = new row), so approval follows the payment when rows are deleted.
+  const [installmentOrigins, setInstallmentOrigins] = useState<(number | null)[]>(savedInstallments.map(i => i.index ?? null));
+  const rowApproved = (i: number) => installmentOrigins[i] != null && !!savedInstallments.find(x => x.index === installmentOrigins[i])?.approved;
   useEffect(() => {
     const list: any[] = Array.isArray((extract as any)?.installments_approvals) ? (extract as any).installments_approvals : [];
     setInstallmentAmounts(list.map(i => Number(i.amount) || 0));
+    setInstallmentOrigins(list.map(i => i.index ?? null));
   }, [extract]);
   const [formData, setFormData] = useState<Extract>({
     extract_number: extract?.extract_number || '',
@@ -178,7 +182,7 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
 
   // While only the first payment exists and it is not approved, it follows the extract value.
   useEffect(() => {
-    setInstallmentAmounts(prev => prev.length === 1 && !savedInstallments[0]?.approved ? [Number(formData.amount) || 0] : prev);
+    setInstallmentAmounts(prev => prev.length === 1 && !rowApproved(0) ? [Number(formData.amount) || 0] : prev);
   }, [formData.amount]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -219,6 +223,7 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
         const entered = installmentAmounts.reduce((t, n) => t + (Number(n) || 0), 0);
         if (Number(validatedData.amount || 0) > 0 && entered - Number(validatedData.amount || 0) > 0.009) throw new Error('مجموع الدفعات يتجاوز قيمة المستخلص');
         validatedData.installment_amounts = installmentAmounts;
+        validatedData.installment_origins = installmentAmounts.map((_, i) => installmentOrigins[i] ?? null);
       }
 
       if (extract?.id) {
@@ -470,7 +475,7 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
                 value={formData.payment_type || 'كامل'}
                 onValueChange={(value) => {
                   setFormData(prev => ({ ...prev, payment_type: value }));
-                  if (value === 'دفعات' && installmentAmounts.length === 0) setInstallmentAmounts([Number(formData.amount) || 0]);
+                  if (value === 'دفعات' && installmentAmounts.length === 0) { setInstallmentAmounts([Number(formData.amount) || 0]); setInstallmentOrigins([null]); }
                 }}
               >
                 <SelectTrigger>
@@ -490,7 +495,7 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
                 <div className="space-y-2 md:col-span-2 rounded-md border p-3">
                   <Label>الدفعات (أدخل كل دفعة على حدة){formData.tax_included ? " — أدخل المبلغ قبل الضريبة وتُضاف 15% تلقائياً" : ""}</Label>
                   {installmentAmounts.map((amt, i) => {
-                    const approved = !!savedInstallments.find(x => x.index === i + 1)?.approved;
+                    const approved = rowApproved(i);
                     return (
                       <div key={i} className="flex items-center gap-2">
                         <span className="w-20 text-sm">دفعة {i + 1}</span>
@@ -499,13 +504,13 @@ const ExtractForm = ({ open, onOpenChange, extract, onSuccess, isProjectManager 
                           onChange={(e) => { const raw = parseFloat(e.target.value) || 0; const v = formData.tax_included ? Math.round(raw * 1.15 * 100) / 100 : raw; setInstallmentAmounts(prev => prev.map((x, j) => j === i ? v : x)); }} />
                         {formData.tax_included && <span className="text-xs text-muted-foreground whitespace-nowrap">+ ضريبة 15% = {Number(amt).toLocaleString('en-US')}</span>}
                         {approved ? <span className="text-xs text-green-600 whitespace-nowrap">✅ معمّدة</span> : (
-                          installmentAmounts.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setInstallmentAmounts(prev => prev.filter((_, j) => j !== i))}>حذف</Button>
+                          installmentAmounts.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => { setInstallmentAmounts(prev => prev.filter((_, j) => j !== i)); setInstallmentOrigins(prev => prev.filter((_, j) => j !== i)); }}>حذف</Button>
                         )}
                       </div>
                     );
                   })}
                   <Button type="button" variant="outline" size="sm" disabled={installmentAmounts.length >= 24}
-                    onClick={() => setInstallmentAmounts(prev => [...prev, diff > 0 ? diff : 0])}>+ إضافة دفعة</Button>
+                    onClick={() => { setInstallmentAmounts(prev => [...prev, diff > 0 ? diff : 0]); setInstallmentOrigins(prev => [...prev, null]); }}>+ إضافة دفعة</Button>
                   <p className={`text-xs ${diff < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
                     مجموع الدفعات: {entered.toLocaleString('en-US')} — {diff > 0 ? `غير مُدخل: ${diff.toLocaleString('en-US')}` : diff < 0 ? `يتجاوز قيمة المستخلص بـ ${Math.abs(diff).toLocaleString('en-US')}` : 'مطابق لقيمة المستخلص'}
                   </p>

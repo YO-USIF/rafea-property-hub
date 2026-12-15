@@ -138,12 +138,14 @@ export const useExtracts = () => {
 
       // إعادة بناء الدفعات من المبالغ المدخلة مع الحفاظ على تعميد كل دفعة
       const amounts = cleanedData.installment_amounts;
+      const origins = cleanedData.installment_origins;
       delete cleanedData.installment_amounts;
+      delete cleanedData.installment_origins;
       if (cleanedData.payment_type !== undefined) {
         if (cleanedData.payment_type === 'دفعات' && Array.isArray(amounts)) {
           const { data: current } = await supabase.from('extracts').select('installments_approvals').eq('id', id).single();
           const prev: any[] = Array.isArray((current as any)?.installments_approvals) ? (current as any).installments_approvals : [];
-          cleanedData.installments_approvals = buildInstallments(amounts, prev);
+          cleanedData.installments_approvals = buildInstallments(amounts, prev, Array.isArray(origins) ? origins : undefined);
         } else {
           cleanedData.installments_approvals = [];
         }

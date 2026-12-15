@@ -2,11 +2,16 @@ export interface Installment { index: number; amount: number; approved: boolean;
 
 const cents = (n: unknown) => Math.round((Number(n) || 0) * 100);
 
-/** Rebuilds the installment list from manually entered amounts, keeping approval state per index. */
-export function buildInstallments(amounts: number[], previous: Installment[] = []): Installment[] {
+/**
+ * Rebuilds the installment list from manually entered amounts. `origins[i]` is the saved index the row came
+ * from (null for a new row), so approval follows the payment itself when rows before it are deleted.
+ * Without `origins`, rows map to saved payments by position.
+ */
+export function buildInstallments(amounts: number[], previous: Installment[] = [], origins?: (number | null)[]): Installment[] {
   return amounts.map((amount, i) => {
-    const old = previous.find(p => p.index === i + 1);
-    return old ? { ...old, amount: cents(amount) / 100 } : { index: i + 1, amount: cents(amount) / 100, approved: false, approved_at: null, approved_by: null };
+    const origin = origins ? origins[i] : i + 1;
+    const old = origin == null ? undefined : previous.find(p => p.index === origin);
+    return old ? { ...old, index: i + 1, amount: cents(amount) / 100 } : { index: i + 1, amount: cents(amount) / 100, approved: false, approved_at: null, approved_by: null };
   });
 }
 

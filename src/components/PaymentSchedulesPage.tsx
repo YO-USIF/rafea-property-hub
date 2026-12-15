@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useToast } from '@/hooks/use-toast';
 import { usePaymentSchedules, type PaymentSchedule } from '@/hooks/usePaymentSchedules';
+import { installmentTotals } from '@/lib/extractInstallments';
 import { DEFAULT_WEEKLY_BUDGET, displayPaymentDate, money, paymentSummary, validatePayments, partyBalances, weekEnd, weekStart, type ScheduledPayment, type PaymentKind } from '@/lib/paymentSchedule';
 import { printPaymentSchedule } from '@/lib/paymentSchedulePrint';
 import { RIYAL } from '@/lib/riyal';
@@ -55,15 +56,14 @@ export default function PaymentSchedulesPage() {
     queryKey: ['payment-party-balances', user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const [ex, ao, inv, sch] = await Promise.all([
-        supabase.from('extracts').select('contractor_name,amount'),
-        supabase.from('assignment_orders').select('contractor_name,amount'),
+      const [ex, inv, sch] = await Promise.all([
+        supabase.from('extracts').select('contractor_name,amount,status,payment_type,installments_approvals'),
         supabase.from('invoices').select('supplier_name,amount'),
         supabase.from('weekly_payment_schedules').select('payments'),
       ]);
       const dues = [
-        ...(ex.data || []).map(r => ({ kind: 'contractor' as const, name: r.contractor_name, amount: Number(r.amount) })),
-        ...(ao.data || []).map(r => ({ kind: 'contractor' as const, name: r.contractor_name, amount: Number(r.amount) })),
+        // Same rule as the contractor dues statement: extracts only, minus what each extract records as paid.
+        ...(ex.data || []).map(r => ({ kind: 'contractor' as const, name: r.contractor_name, amount: Number(r.amount), paid: installmentTotals(r).paid })),
         ...(inv.data || []).map(r => ({ kind: 'supplier' as const, name: r.supplier_name, amount: Number(r.amount) })),
       ];
       const all = (sch.data || []).flatMap(r => r.payments as unknown as ScheduledPayment[]);
@@ -147,8 +147,8 @@ export default function PaymentSchedulesPage() {
 
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">أرصدة المقاولين والموردين بعد خصم الدفعات المعمّدة</h2><div className="relative w-full sm:w-64"><Search className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" /><Input aria-label="بحث الأرصدة" className="pr-9" placeholder="بحث بالاسم" value={balanceSearch} onChange={e => setBalanceSearch(e.target.value)} /></div></div>
-      <p className="text-sm text-muted-foreground">المستحق للمقاول = المستخلصات + أوامر التكليف، وللمورد = الفواتير. تُخصم فقط الدفعات التي تم تعميد تحويلها.</p>
-      {balances.isLoading ? <p className="text-muted-foreground">جارٍ حساب الأرصدة…</p> : <div className="overflow-x-auto border rounded-lg max-h-96"><Table className="min-w-[700px]"><TableHeader><TableRow>{['النوع', 'الاسم', 'المستحق', 'المحوَّل (معمّد)', 'المتبقي'].map(h => <TableHead key={h} className="text-right">{h}</TableHead>)}</TableRow></TableHeader><TableBody>
+      <p className="text-sm text-muted-foreground">المستحق للمقاول = المستخلصات فقط، وللمورد = الفواتير. المدفوع = المستخلصات المدفوعة ودفعاتها المعمّدة + التحويلات التي تم تعميدها.</p>
+      {balances.isLoading ? <p className="text-muted-foreground">جارٍ حساب الأرصدة…</p> : <div className="overflow-x-auto border rounded-lg max-h-96"><Table className="min-w-[700px]"><TableHeader><TableRow>{['النوع', 'الاسم', 'المستحق', 'المدفوع', 'المتبقي'].map(h => <TableHead key={h} className="text-right">{h}</TableHead>)}</TableRow></TableHeader><TableBody>
         {(balances.data || []).filter(b => b.name.includes(balanceSearch)).sort((a, b) => b.transferred - a.transferred || b.remaining - a.remaining).map(b => <TableRow key={`${b.kind}:${b.name}`}><TableCell><Badge variant="outline">{b.kind === 'contractor' ? 'مقاول' : 'مورد'}</Badge></TableCell><TableCell className="font-medium">{b.name}</TableCell><TableCell>{money(b.due)} {RIYAL}</TableCell><TableCell className="text-green-700">{money(b.transferred)} {RIYAL}</TableCell><TableCell className={b.remaining < 0 ? 'text-destructive font-bold' : 'font-bold'}>{money(b.remaining)} {RIYAL}</TableCell></TableRow>)}
         {!balances.data?.length && <TableRow><TableCell colSpan={5} className="text-center py-6 text-muted-foreground">لا توجد أرصدة</TableCell></TableRow>}
       </TableBody></Table></div>}

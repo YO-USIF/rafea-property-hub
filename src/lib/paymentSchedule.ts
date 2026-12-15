@@ -40,14 +40,15 @@ export function validatePayments(payments: ScheduledPayment[], budget: number): 
 
 export interface PartyBalance { kind: PaymentKind; name: string; due: number; transferred: number; remaining: number }
 /** Approved (transferred) scheduled payments are deducted from each party's dues; untransferred ones are not. */
-export function partyBalances(dues: { kind: PaymentKind; name: string; amount: number }[], payments: ScheduledPayment[]): PartyBalance[] {
+export function partyBalances(dues: { kind: PaymentKind; name: string; amount: number; paid?: number }[], payments: ScheduledPayment[]): PartyBalance[] {
   const map = new Map<string, { kind: PaymentKind; name: string; due: number; paid: number }>();
   const get = (kind: PaymentKind, name: string) => {
     const key = `${kind}:${name.trim()}`;
     if (!map.has(key)) map.set(key, { kind, name: name.trim(), due: 0, paid: 0 });
     return map.get(key)!;
   };
-  dues.forEach(d => { if (d.name?.trim()) get(d.kind, d.name).due += cents(Number(d.amount) || 0); });
+  // `paid` is what a document already records as paid (paid extracts, approved extract payments).
+  dues.forEach(d => { if (d.name?.trim()) { const b = get(d.kind, d.name); b.due += cents(Number(d.amount) || 0); b.paid += cents(Number(d.paid) || 0); } });
   payments.filter(p => p.transferred).forEach(p => { get(p.kind, p.name).paid += cents(p.amount); });
   return [...map.values()].filter(b => b.paid > 0 || b.due > 0).map(b => ({ kind: b.kind, name: b.name, due: b.due / 100, transferred: b.paid / 100, remaining: (b.due - b.paid) / 100 }));
 }

@@ -11,6 +11,9 @@ import { installmentTotals } from '@/lib/extractInstallments';
 import type { ContractorWork } from '@/lib/contractorDues';
 import { RIYAL } from '@/lib/riyal';
 import { useExtractPayment } from '@/hooks/useExtractPayment';
+import { printContractorPayments } from '@/lib/contractorPaymentsPrint';
+import { useToast } from '@/hooks/use-toast';
+import { Printer } from 'lucide-react';
 
 const ALL = '__all__';
 
@@ -23,6 +26,11 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState<{ work: ContractorWork; pay: number; after: number | null } | null>(null);
   const pay = useExtractPayment();
+  const { toast } = useToast();
+  const print = async (list: ContractorWork[]) => {
+    try { await printContractorPayments(list); }
+    catch (e) { toast({ title: 'تعذر فتح الطباعة', description: e instanceof Error ? e.message : '', variant: 'destructive' }); }
+  };
 
   // Unpaid extracts; an extract whose value is still zero (measured later) stays payable until marked paid.
   const open = useMemo(() => works.map(w => ({ w, t: installmentTotals(w) }))
@@ -42,6 +50,7 @@ export default function ContractorPaymentsSection({ works, loading, error, canAp
         <Select value={contractor} onValueChange={setContractor}><SelectTrigger className="w-full sm:w-64" aria-label="المقاول"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={ALL}>كل المقاولين</SelectItem>{names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
         <Input className="flex-1 min-w-56" aria-label="بحث دفعات المستخلصات" placeholder="بحث برقم المستخلص أو بيان الأعمال" value={search} onChange={e => setSearch(e.target.value)} />
+        <Button variant="outline" disabled={loading || !!error || !rows.length} onClick={() => print(rows.map(d => d.w))}><Printer className="h-4 w-4 ml-2" />{contractor === ALL ? 'طباعة كل المقاولين' : 'طباعة دفعات المقاول'}</Button>
       </div>
       {loading ? <p>جارٍ تحميل المستخلصات…</p> : error ? <p role="alert" className="text-destructive">تعذر تحميل المستخلصات؛ تحقق من الصلاحيات ثم حدّث الصفحة.</p> :
         <div className="overflow-x-auto border rounded-lg max-h-[32rem]"><Table className="min-w-[1050px]"><TableHeader><TableRow>
